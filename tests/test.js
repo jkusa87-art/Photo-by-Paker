@@ -70,3 +70,13 @@ assert.ok(pal.length >= 1 && pal[0][2] === 255);
 const fakeRaw = new Uint8Array([0x49, 0x49, 0x2a, 0, 1, 2, 3, 0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 4, 0, 6, 3, 1, 1, 0, 0xff, 0xda, 0, 2, 9, 9, 0xff, 0xd9, 7]);
 const pv = C.rawPreview(fakeRaw); assert.ok(pv && pv[0] === 0xff && pv[pv.length - 1] === 0xd9);
 console.log('Testy 1.4.0 OK');
+// 1.6.0: tekst w EXIF, usuwanie metadanych, nazwy z daty
+const base0 = C.setJpegDate(new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]), '2020:01:02 03:04:05');
+const tx = C.setExifText(base0, { desc: 'Wakacje nad morzem', artist: 'jkusa87-art', copyright: '(c) 2026' });
+assert.deepStrictEqual(C.exifText(tx), { desc: 'Wakacje nad morzem', artist: 'jkusa87-art', copyright: '(c) 2026' });
+assert.strictEqual(C.exif(tx).taken, '2020:01:02 03:04:05');
+const tx2 = C.setExifText(tx, { desc: 'Nowy opis', artist: '' });
+assert.strictEqual(C.exifText(tx2).desc, 'Nowy opis'); assert.strictEqual(C.exifText(tx2).artist, undefined); assert.strictEqual(C.exifText(tx2).copyright, '(c) 2026');
+const st = C.stripMeta(tx2); assert.strictEqual(C.exifSegment(st), null); assert.strictEqual(st[st.length - 1], 0xd9);
+assert.strictEqual(C.datePattern('RRRR-MM-DD_GGmmSS', new Date(2026, 6, 4, 9, 5, 7), 'a.jpg', 1), '2026-07-04_090507');
+console.log('Testy 1.6.0 OK');

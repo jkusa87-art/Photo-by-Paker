@@ -235,3 +235,15 @@ html.fs #stage { background: #000; }
 .lv .btn { padding: 7px 10px; }
 
 #ot { width: 100%; min-height: 180px; max-height: 40vh; resize: vertical; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; color: var(--tx); font: 13px/1.45 var(--font); margin-top: 6px; }
+
+/* ---------- 1.6.0: oceny i etykiety ---------- */
+.stars { display: inline-flex; gap: 0; }
+#status .stars button { border: 0; background: none; padding: 0 1px; font-size: 14px; color: var(--tx2); opacity: .45; cursor: pointer; }
+#status .stars button.on { color: #f5b301; opacity: 1; }
+#status .lbl { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--tx2); background: none; padding: 0; margin-left: 6px; vertical-align: middle; cursor: pointer; }
+.l-red { --lc: #e5484d; } .l-yellow { --lc: #f5b301; } .l-green { --lc: #30a46c; } .l-blue { --lc: #3e8ef7; } .l-purple { --lc: #8e4ec6; }
+#status .lbl[class*="l-"]:not(.l-none) { background: var(--lc); border-color: var(--lc); }
+.th[class*=" l-"] .ti { box-shadow: inset 0 -4px 0 var(--lc); }
+.th .ti { position: relative; }
+.th .st { position: absolute; left: 3px; bottom: 3px; font-style: normal; font-size: 10px; color: #f5b301; text-shadow: 0 0 2px #000; letter-spacing: -1px; }
+.chip.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 18%, var(--card2)); }

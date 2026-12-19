@@ -90,6 +90,7 @@
   };
 
   /* ====================== stan ====================== */
+  let allList = null; // pełna lista, gdy włączony jest filtr
   let list = []; // pozycje: { name, path?, uri?, file?, handle?, size?, mtime? }
   let idx = -1;
   let work = null; // płótno z bieżącym (edytowanym) obrazem
@@ -339,7 +340,7 @@
     if (!(await confirmLeave())) return;
     if (items.some((x) => C.ext(x.name) === 'pdf')) { busy(true); items = await expandPdf(items); busy(false); if (!items.length) return; }
     dirty = false;
-    list = items; idx = -1; decoded.clear(); thumbCache.clear();
+    list = items; allList = null; idx = -1; decoded.clear(); thumbCache.clear();
     renderStrip();
     await show(Math.max(0, start || 0), true);
   }
@@ -518,9 +519,13 @@
     if (it.size) parts.push(C.fmtSize(it.size));
     if (work) parts.push(`<button type="button" id="zp" title="${esc(T('Dopasuj do okna'))}">${Math.round(scale() * 100)}%</button>`);
     if (sel && sel.w && sel.h) parts.push(`${esc(T('Zaznaczenie'))}: ${num(sel.w)} × ${num(sel.h)}`);
-    if (list.length > 1) parts.push(`${idx + 1} / ${list.length}`);
+    if (list.length > 1) parts.push(`${idx + 1} / ${list.length}${allList ? ' · ' + esc(T('filtr')) : ''}`);
+    const mk = markOf(it);
+    parts.push(`<span class="stars" title="${esc(T('Ocena (Alt+1…5)'))}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-r="${n}"${n <= mk.r ? ' class="on"' : ''}>★</button>`).join('')}</span><button type="button" class="lbl l-${mk.l || 'none'}" id="lbl" title="${esc(T('Etykieta (Alt+6…9)'))}"></button>`);
     s.innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
     if ($('#zp')) $('#zp').onclick = () => setZoom(0);
+    s.querySelectorAll('.stars [data-r]').forEach((b) => { b.onclick = () => setMark(it, { r: mk.r === +b.dataset.r ? 0 : +b.dataset.r }); });
+    $('#lbl').onclick = () => { const L = ['', 'red', 'yellow', 'green', 'blue', 'purple']; setMark(it, { l: L[(L.indexOf(mk.l || '') + 1) % L.length] }); };
   }
   function updateButtons() {
     const has = !!work, many = list.length > 1;
@@ -1234,7 +1239,7 @@
     const s = $('#strip');
     s.hidden = !thumbsOn || list.length < 2;
     if (s.hidden) { draw(); return; }
-    s.innerHTML = list.map((it, i) => `<button type="button" class="th${i === idx ? ' on' : ''}" data-i="${i}" title="${esc(it.name)}"><span class="ti"></span><span class="tn">${esc(it.name)}</span></button>`).join('');
+    s.innerHTML = list.map((it, i) => { const m = markOf(it); return `<button type="button" class="th${i === idx ? ' on' : ''}${m.l ? ' l-' + m.l : ''}" data-i="${i}" title="${esc(it.name)}"><span class="ti">${m.r ? `<i class="st">${'★'.repeat(m.r)}</i>` : ''}</span><span class="tn">${esc(it.name)}</span></button>`; }).join('');
     if (thumbObs) thumbObs.disconnect();
     thumbObs = new IntersectionObserver((ents) => { ents.forEach((en) => { if (en.isIntersecting) { thumbObs.unobserve(en.target); queueThumb(+en.target.dataset.i, en.target); } }); }, { root: s, rootMargin: '200px' });
     s.querySelectorAll('.th').forEach((b) => thumbObs.observe(b));
@@ -1325,6 +1330,7 @@
     let files = list.slice();
     const b = openDialog(T('Konwersja wsadowa'), `
       <div class="row"><span id="bc"></span><button type="button" class="btn off" id="badd">${esc(T('Wybierz zdjęcia…'))}</button></div>
+      <div class="presets" id="bpre"><button type="button" class="chip" data-p="web">${esc(T('Na stronę www'))}</button><button type="button" class="chip" data-p="mail">${esc(T('Do maila (maks. 500 KB)'))}</button><button type="button" class="chip" data-p="insta">Instagram (1080 px)</button><button type="button" class="chip" data-p="print">${esc(T('Do druku'))}</button></div>
       <div class="grid2"><label class="fld">${esc(T('Format'))}<select id="bf"><option value="">${esc(T('Bez zmiany'))}</option>${FORMATS.map((f) => `<option value="${f[0]}">${f[1]}</option>`).join('')}</select></label>
       <label class="fld">${esc(T('Jakość'))} (JPG/WEBP)<input type="number" id="bq" min="10" max="100" value="${store.get('q', 90)}"></label></div>
       <div class="grid2"><label class="fld">${esc(T('Zmień rozmiar'))}<select id="br"><option value="">${esc(T('Bez zmiany'))}</option><option value="max">${esc(T('Najdłuższy bok (px)'))}</option><option value="pct">${esc(T('Procent'))}</option></select></label>
@@ -1342,6 +1348,8 @@
       <div id="bp" hidden><progress id="bpr" max="1" value="0"></progress><span id="bpt"></span></div>
       <div class="row end"><button type="button" class="btn" id="bok">${esc(T('Konwertuj'))}</button><button type="button" class="btn off" id="bno">${esc(T('Zamknij'))}</button></div>`, 'wide');
     const cnt = () => { $('#bc').textContent = T('Zdjęcia: {n}', { n: num(files.length) }); $('#bok').disabled = !files.length; };
+    const PRE = { web: { bf: 'webp', bq: 80, br: 'max', brv: 1920, bk: '', be: false, bgps: true }, mail: { bf: 'jpg', bq: 85, br: 'max', brv: 2048, bk: 500, be: true, bgps: true }, insta: { bf: 'jpg', bq: 92, br: 'max', brv: 1080, bk: '', be: false, bgps: true }, print: { bf: 'jpg', bq: 95, br: '', brv: 1920, bk: '', be: true, bgps: false } };
+    b.querySelector('#bpre').onclick = (e) => { const x = e.target.closest('[data-p]'); if (!x) return; const p2 = PRE[x.dataset.p]; b.querySelectorAll('#bpre .chip').forEach((y) => y.classList.toggle('on', y === x)); $('#bf').value = p2.bf; $('#bq').value = p2.bq; $('#br').value = p2.br; $('#brvl').hidden = !p2.br; $('#brv').value = p2.brv; $('#bk').value = p2.bk; $('#be').checked = p2.be; $('#bgps').checked = p2.bgps; };
     $('#br').onchange = () => { const v = $('#br').value; $('#brvl').hidden = !v; $('#brv').value = v === 'pct' ? 50 : 1920; };
     $('#badd').onclick = async () => {
       if (desktop) { const r = await D.openFiles(); if (r && r.length) files = r.map(fromDesk); }
@@ -1473,6 +1481,11 @@
       ['idp', T('Zdjęcia do dowodu na wydruk…'), ICO.idp, !has, '', idDlg],
       ['date', T('Zmień datę zdjęcia…'), ICO.date, !(has && it), '', dateDlg],
       ['dup', T('Szukaj duplikatów'), ICO.dup, list.length < 2, '', dupDlg],
+      ['sortf', T('Sortuj i filtruj…'), ICO.thumbs, (allList || list).length < 2, '', sortDlg],
+      ['meta', T('Opis, autor i prawa autorskie…'), ICO.info, !(has && it), '', metaDlg],
+      desktop ? ['rdate', T('Zmień nazwy wg daty zdjęcia…'), ICO.rename, list.length < 1, '', renameDateDlg] : null,
+      desktop ? ['fdate', T('Uporządkuj w folderach wg daty…'), ICO.folder, list.length < 1, '', foldersDlg] : null,
+      ['sheet', T('Stykówka (wiele zdjęć na kartce)…'), ICO.print, list.length < 1, '', sheetDlg],
       desktop || (web && navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) ? ['shot', T('Zrzut ekranu…'), ICO.shot, false, 'Ctrl+Shift+P', shotDlg] : null,
     ]);
   }
@@ -2274,6 +2287,179 @@
     finally { busy(false); }
   }
 
+
+  /* ====================== 1.6.0: porządek w zdjęciach ====================== */
+  const keyOf = (it) => it.path || it.uri || (it.name + ':' + (it.size || 0));
+  let marks = store.get('marks', {});
+  const markOf = (it) => (it && marks[keyOf(it)]) || { r: 0, l: '' };
+  function setMark(it, m) {
+    if (!it) return;
+    const k = keyOf(it), v = Object.assign({}, markOf(it), m);
+    if (!v.r && !v.l) delete marks[k]; else marks[k] = v;
+    store.set('marks', marks); renderStatus(); renderStrip();
+  }
+  /* data wykonania: EXIF (początek pliku), a gdy brak – data modyfikacji */
+  async function takenOf(it) {
+    if (it._taken) return it._taken;
+    let d = null;
+    try { const b = await blobOf(it); const head = new Uint8Array(await b.slice(0, 256 * 1024).arrayBuffer()); const e = C.exif(head) || (C.RAW.includes(C.ext(it.name)) ? C.tiffInfo(head) : null); d = C.parseExifDate(e && (e.taken || e.dateTime)); if (!it.size) it.size = b.size; } catch (e) { /* brak */ }
+    it._taken = d || (it.mtime ? new Date(it.mtime) : null);
+    return it._taken;
+  }
+
+  function sortDlg() {
+    const base = allList || list;
+    const b = openDialog(T('Sortuj i filtruj'), `<div class="grid2"><label class="fld">${esc(T('Sortuj według'))}<select id="so"><option value="name">${esc(T('Nazwa'))}</option><option value="taken">${esc(T('Data wykonania'))}</option><option value="mtime">${esc(T('Zmodyfikowano'))}</option><option value="size">${esc(T('Rozmiar pliku'))}</option><option value="rate">${esc(T('Ocena'))}</option></select></label>
+      <label class="fld">${esc(T('Kolejność'))}<select id="sd2"><option value="1">${esc(T('Rosnąco'))}</option><option value="-1">${esc(T('Malejąco'))}</option></select></label></div>
+      <div class="grid2"><label class="fld">${esc(T('Najmniej gwiazdek'))}<select id="fr"><option value="0">${esc(T('Wszystkie'))}</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}">${'★'.repeat(n)}</option>`).join('')}</select></label>
+      <label class="fld">${esc(T('Etykieta'))}<select id="fl"><option value="">${esc(T('Wszystkie'))}</option>${[['red', 'Czerwona'], ['yellow', 'Żółta'], ['green', 'Zielona'], ['blue', 'Niebieska'], ['purple', 'Fioletowa']].map((x) => `<option value="${x[0]}">${esc(T(x[1]))}</option>`).join('')}</select></label></div>
+      <label class="fld">${esc(T('Nazwa zawiera'))}<input type="text" id="fn"></label>
+      <div class="row end">${allList ? `<button type="button" class="btn off" id="sall">${esc(T('Pokaż wszystkie'))}</button>` : ''}<button type="button" class="btn" id="sok">${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="sno">${esc(T('Anuluj'))}</button></div>`);
+    const f0 = store.get('sortf', {}); if (f0.by) { $('#so').value = f0.by; $('#sd2').value = f0.dir; }
+    $('#sno').onclick = closeDialog;
+    if ($('#sall')) $('#sall').onclick = () => { applyList(allList, null); closeDialog(); };
+    $('#sok').onclick = async () => {
+      const by = $('#so').value, dir = +$('#sd2').value, minR = +$('#fr').value, lab = $('#fl').value, q = $('#fn').value.trim().toLowerCase();
+      store.set('sortf', { by, dir });
+      let arr = base.slice();
+      if (by === 'taken') { const bar = progress(b); for (let i = 0; i < arr.length; i++) { bar(i / arr.length, arr[i].name); await takenOf(arr[i]); } }
+      const val = (it) => (by === 'name' ? it.name : by === 'taken' ? (it._taken ? it._taken.getTime() : 0) : by === 'mtime' ? it.mtime || 0 : by === 'size' ? it.size || 0 : markOf(it).r);
+      arr.sort((a, c) => { const x = val(a), y = val(c); return (typeof x === 'string' ? C.natural(x, y) : x - y) * dir || C.natural(a.name, c.name); });
+      const filtered = arr.filter((it) => markOf(it).r >= minR && (!lab || markOf(it).l === lab) && (!q || it.name.toLowerCase().includes(q)));
+      closeDialog();
+      if (!filtered.length) { toast(T('Żadne zdjęcie nie pasuje do filtra.')); return; }
+      applyList(filtered, filtered.length === arr.length ? null : (allList || base));
+    };
+  }
+  function applyList(arr, master) {
+    const c = cur(); allList = master; list = arr;
+    const i = list.indexOf(c); renderStrip();
+    if (i >= 0) { idx = i; markStrip(); renderStatus(); updateButtons(); } else { idx = -1; show(0, true); }
+  }
+
+  async function renameDateDlg() {
+    const b = openDialog(T('Zmień nazwy wg daty zdjęcia'), `<label class="fld">${esc(T('Wzór nazwy'))}<select id="rp"><option>RRRR-MM-DD_GGmmSS</option><option>RRRR-MM-DD GG.mm.SS</option><option>RRRRMMDD_GGmmSS</option><option>RRRR-MM-DD ({nnn})</option><option>RRRR-MM-DD {name}</option></select></label>
+      <p class="hint">${esc(T('RRRR – rok, MM – miesiąc, DD – dzień, GG – godzina, mm – minuty, SS – sekundy, {name} – stara nazwa, {nnn} – numer.'))}</p>
+      <p class="hint" id="rpx"></p>
+      <div class="row end"><button type="button" class="btn" id="rok">${esc(T('Zmień nazwy'))}</button><button type="button" class="btn off" id="rno">${esc(T('Anuluj'))}</button></div>`);
+    const files = list.filter((x) => x.path);
+    const ex = async () => { const it = files[0]; if (!it) return; const d = (await takenOf(it)) || new Date(); $('#rpx').textContent = `${it.name} → ${C.datePattern($('#rp').value, d, it.name, 1)}.${C.ext(it.name)}`; };
+    $('#rp').onchange = ex; ex();
+    $('#rno').onclick = closeDialog;
+    $('#rok').onclick = async () => {
+      const pat = $('#rp').value, bar = progress(b); $('#rok').disabled = true; let ok = 0, bad = 0; const used = new Set();
+      const sorted = files.slice(); for (let i = 0; i < sorted.length; i++) { bar(i / sorted.length / 2, sorted[i].name); await takenOf(sorted[i]); }
+      sorted.sort((a, c) => ((a._taken || 0) - (c._taken || 0)) || C.natural(a.name, c.name));
+      for (let i = 0; i < sorted.length; i++) {
+        const it = sorted[i]; bar(0.5 + i / sorted.length / 2, it.name);
+        const d = it._taken; if (!d) { bad++; continue; }
+        let base0 = C.datePattern(pat, d, it.name, i + 1), n = base0 + '.' + C.ext(it.name);
+        for (let k = 2; used.has(n.toLowerCase()); k++) n = `${base0} (${k}).${C.ext(it.name)}`;
+        used.add(n.toLowerCase());
+        if (n === it.name) { ok++; continue; }
+        const p2 = await D.rename(it.path, n); if (p2) { it.path = p2; it.name = C.baseName(p2); ok++; } else bad++;
+      }
+      closeDialog(); renderStrip(); renderStatus();
+      toast(T('Gotowe: {a}, błędy: {b}', { a: num(ok), b: num(bad) }), 4000);
+    };
+  }
+
+  async function foldersDlg() {
+    const b = openDialog(T('Uporządkuj w folderach wg daty'), `<label class="fld">${esc(T('Układ folderów'))}<select id="fu"><option value="RRRR/MM">RRRR/MM</option><option value="RRRR/RRRR-MM">RRRR/RRRR-MM</option><option value="RRRR/RRRR-MM-DD">RRRR/RRRR-MM-DD</option><option value="RRRR-MM">RRRR-MM</option></select></label>
+      <div class="seg" id="fmv"><button type="button" data-m="move" class="on">${esc(T('Przenieś'))}</button><button type="button" data-m="copy">${esc(T('Kopiuj'))}</button></div>
+      <p class="hint">${esc(T('Najpierw wybierzesz folder docelowy. Zdjęcia bez daty trafią do folderu „Bez daty”.'))}</p>
+      <div class="row end"><button type="button" class="btn" id="fok2">${esc(T('Uporządkuj'))}</button><button type="button" class="btn off" id="fno2">${esc(T('Anuluj'))}</button></div>`);
+    let mode = 'move';
+    b.querySelector('#fmv').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; mode = x.dataset.m; b.querySelectorAll('#fmv button').forEach((y) => y.classList.toggle('on', y === x)); };
+    $('#fno2').onclick = closeDialog;
+    $('#fok2').onclick = async () => {
+      const dst = await D.pickFolder(); if (!dst) return;
+      const lay = $('#fu').value, bar = progress(b), files = list.filter((x) => x.path); $('#fok2').disabled = true; let ok = 0, bad = 0;
+      for (let i = 0; i < files.length; i++) {
+        const it = files[i]; bar(i / files.length, it.name);
+        const d = await takenOf(it), sub = d ? C.datePattern(lay.replace(/\//g, '\u0001'), d, '', 0).split('\u0001') : [T('Bez daty')];
+        const p2 = await D.moveTo(it.path, D.join(dst, sub.join(D.sep)), mode === 'copy');
+        if (p2) { ok++; if (mode === 'move') { it.path = p2; } } else bad++;
+      }
+      closeDialog(); toast(T('Gotowe: {a}, błędy: {b}', { a: num(ok), b: num(bad) }), 4000); D.showFile(dst);
+    };
+  }
+
+  function metaDlg() {
+    const it = cur(); if (!it) return;
+    const isJ = /jpe?g|jfif/i.test(C.ext(it.name)), cur0 = isJ && srcBytes ? C.exifText(srcBytes) : {}, def = store.get('metaDef', {});
+    const b = openDialog(T('Opis, autor i prawa autorskie'), `<label class="fld">${esc(T('Opis'))}<input type="text" id="md" value="${esc(cur0.desc || '')}"></label>
+      <label class="fld">${esc(T('Autor'))}<input type="text" id="ma" value="${esc(cur0.artist || def.artist || '')}"></label>
+      <label class="fld">${esc(T('Prawa autorskie'))}<input type="text" id="mc" value="${esc(cur0.copyright || def.copyright || '')}" placeholder="© ${new Date().getFullYear()}"></label>
+      <label class="chk"${list.length > 1 ? '' : ' hidden'}><input type="checkbox" id="mall"> ${esc(T('Wszystkie zdjęcia z listy ({n})', { n: num(list.length) }))}</label>
+      <p class="hint">${esc(T('Dotyczy zdjęć JPG. Zdjęcie nie jest przekodowywane – zmieniają się tylko dane opisu.'))}</p>
+      <div class="row end"><button type="button" class="btn off" id="mstrip">${esc(T('Usuń wszystkie metadane'))}</button><button type="button" class="btn" id="mok">${esc(T('Zapisz'))}</button><button type="button" class="btn off" id="mno">${esc(T('Anuluj'))}</button></div>`);
+    $('#mno').onclick = closeDialog;
+    const run = async (fn) => {
+      const items = $('#mall').checked ? list.slice() : [it]; closeDialog(); busy(true); let ok = 0, bad = 0;
+      for (const x of items) {
+        try {
+          if (!/jpe?g|jfif/i.test(C.ext(x.name))) { bad++; continue; }
+          const bytes = new Uint8Array(await (await blobOf(x)).arrayBuffer()), out = fn(bytes); if (!out) { bad++; continue; }
+          if (x.path && D) await D.write(x.path, out);
+          else if (x.handle && x.handle.createWritable) { const w = await x.handle.createWritable(); await w.write(out); await w.close(); }
+          else if (android) { const r = await call('save', x.name, 'image/jpeg', b64(out)); if (!r || !r.ok) throw new Error('save'); }
+          else download(x.name, new Blob([out], { type: 'image/jpeg' }));
+          x.blob = null; decoded.delete(x); x.size = out.length; ok++;
+        } catch (e) { bad++; }
+      }
+      busy(false); toast(T('Gotowe: {a}, błędy: {b}', { a: num(ok), b: num(bad) }) + (android ? ' – ' + T('Galeria: Obrazy/Paker') : ''), 4000);
+      if (!dirty) show(idx, true);
+    };
+    $('#mok').onclick = () => { const f = { desc: $('#md').value.trim(), artist: $('#ma').value.trim(), copyright: $('#mc').value.trim() }; store.set('metaDef', { artist: f.artist, copyright: f.copyright }); run((bytes) => C.setExifText(bytes, f)); };
+    $('#mstrip').onclick = async () => { if ((await ask(T('Usuń wszystkie metadane'), T('Usunąć datę, aparat, lokalizację GPS i opisy ze zdjęć? Obraz się nie zmieni.'), [T('Usuń'), T('Anuluj')])) === 0) run((bytes) => C.stripMeta(bytes)); };
+  }
+
+  /* ---------- stykówka: miniatury z podpisami na stronach PDF ---------- */
+  function sheetDlg() {
+    let files = list.slice();
+    const src = srcRow(() => files, (r) => { files = r; });
+    const b = openDialog(T('Stykówka (wiele zdjęć na kartce)'), `${src.html}
+      <div class="grid2"><label class="fld">${esc(T('Rozmiar strony'))}<select id="kp"><option value="a4">A4</option><option value="letter">Letter</option><option value="a5">A5</option></select></label>
+      <label class="fld">${esc(T('Orientacja'))}<select id="ko"><option value="0">${esc(T('Pionowo'))}</option><option value="1">${esc(T('Poziomo'))}</option></select></label></div>
+      <div class="grid2"><label class="fld">${esc(T('Kolumny'))}<select id="kc2">${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option${n === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="fld">${esc(T('Podpisy'))}<select id="ks"><option value="name">${esc(T('Nazwa'))}</option><option value="namedate">${esc(T('Nazwa i data'))}</option><option value="">${esc(T('Bez podpisów'))}</option></select></label></div>
+      <label class="fld">${esc(T('Tytuł strony'))}<input type="text" id="kt"></label>
+      <div class="row end"><button type="button" class="btn" id="kok2">${esc(T('Utwórz PDF'))}</button><button type="button" class="btn off" id="kno2">${esc(T('Anuluj'))}</button></div>`, 'wide');
+    src.bind(b, () => { $('#kok2').disabled = !files.length; });
+    $('#kno2').onclick = closeDialog;
+    $('#kok2').onclick = async () => {
+      const pk = $('#kp').value, SZ = { a4: [210, 297], letter: [215.9, 279.4], a5: [148, 210] }[pk], land = $('#ko').value === '1', cols = +$('#kc2').value, cap = $('#ks').value, title = $('#kt').value.trim();
+      const DPI = 200, mm = (x) => Math.round((x / 25.4) * DPI), PW = mm(land ? SZ[1] : SZ[0]), PH = mm(land ? SZ[0] : SZ[1]), M = mm(10), G = mm(4);
+      const th = title ? mm(9) : 0, capH = cap ? mm(cap === 'namedate' ? 8 : 5) : 0, cw = (PW - 2 * M - (cols - 1) * G) / cols, ch = cw * 0.75 + capH;
+      const rows = Math.max(1, Math.floor((PH - 2 * M - th + G) / (ch + G))), per = rows * cols, pages = [], bar = progress(b); $('#kok2').disabled = true;
+      let pg = null, px = null;
+      for (let i = 0; i < files.length; i++) {
+        bar(i / files.length, files[i].name);
+        if (i % per === 0) {
+          if (pg) pages.push({ jpg: await encode(pg, 'jpg', 0.9), w: pg.width, h: pg.height });
+          pg = blank(PW, PH); px = pg.getContext('2d'); px.fillStyle = '#fff'; px.fillRect(0, 0, PW, PH); px.fillStyle = '#111';
+          if (title) { px.font = `600 ${mm(5)}px "Segoe UI", system-ui, sans-serif`; px.textBaseline = 'top'; px.fillText(title, M, M); }
+        }
+        const k = i % per, r = Math.floor(k / cols), c = k % cols, x0 = M + c * (cw + G), y0 = M + th + r * (ch + G), ih = ch - capH;
+        try {
+          const im = thumbCanvas(await canvasOf(files[i]), Math.round(cw * 1.5)), s2 = Math.min(cw / im.width, ih / im.height), dw = im.width * s2, dh = im.height * s2;
+          px.imageSmoothingQuality = 'high'; px.drawImage(im, x0 + (cw - dw) / 2, y0 + (ih - dh) / 2, dw, dh);
+        } catch (e) { px.strokeStyle = '#ccc'; px.strokeRect(x0, y0, cw, ih); }
+        if (cap) {
+          px.fillStyle = '#222'; px.font = `${mm(3)}px "Segoe UI", system-ui, sans-serif`; px.textBaseline = 'top'; px.textAlign = 'center';
+          let n = files[i].name; while (px.measureText(n).width > cw && n.length > 4) n = n.slice(0, -4) + '…';
+          px.fillText(n, x0 + cw / 2, y0 + ih + mm(1));
+          if (cap === 'namedate') { const d = await takenOf(files[i]); if (d) { px.fillStyle = '#777'; px.fillText(d.toLocaleString(LANG), x0 + cw / 2, y0 + ih + mm(4.5)); } }
+          px.textAlign = 'left';
+        }
+      }
+      if (pg) pages.push({ jpg: await encode(pg, 'jpg', 0.9), w: pg.width, h: pg.height });
+      closeDialog();
+      await writeOut(T('Stykówka') + '.pdf', 'pdf', C.pdf(pages, { page: pk, landscape: land, margin: 0 }), false);
+    };
+  }
+
   /* ---------- zrzut ekranu ---------- */
   function shotDlg() {
     if (web) return webShot();
@@ -2318,7 +2504,7 @@
     ['R / L', 'Obróć w prawo / w lewo'], ['H / V', 'Odbij w poziomie / w pionie'], ['C', 'Kadruj'], ['D', 'Rysuj i opisz'], ['K', 'Pipeta (kolor spod kursora)'], ['\\', 'Porównaj przed i po'], ['Shift + ' + T('przeciągnij'), 'Zaznacz obszar'],
     ['Ctrl+R', 'Zmień rozmiar'], ['Shift+C', 'Kolory i jasność'], ['Ctrl+G', 'Odcienie szarości'], ['Shift+U', 'Automatyczna korekta kolorów'], ['Shift+S', 'Wyostrz'],
     ['Ctrl+Z / Ctrl+Y', 'Cofnij / ponów'], ['Ctrl+S', 'Zapisz'], ['Ctrl+Shift+S', 'Zapisz jako'], ['Ctrl+O', 'Otwórz'],
-    ['Ctrl+C / Ctrl+V', 'Kopiuj / wklej'], ['Ctrl+P', 'Drukuj'], ['Ctrl+Shift+P', 'Zrzut ekranu…'], ['Ctrl+Shift+T', 'Kopiuj tekst ze zdjęcia (OCR)…'], ['I', 'Informacje o zdjęciu'], ['W', 'Pokaz slajdów'], ['Enter / F11', 'Pełny ekran'], ['T', 'Miniatury'], ['B', 'Konwersja wsadowa'], ['Del', 'Usuń plik (do Kosza)'], ['F2', 'Zmień nazwę pliku'],
+    ['Ctrl+C / Ctrl+V', 'Kopiuj / wklej'], ['Ctrl+P', 'Drukuj'], ['Ctrl+Shift+P', 'Zrzut ekranu…'], ['Ctrl+Shift+T', 'Kopiuj tekst ze zdjęcia (OCR)…'], ['Alt+1…5 / Alt+0', 'Ocena gwiazdkami / bez oceny'], ['Alt+6…9', 'Etykieta: czerwona, żółta, zielona, niebieska'], ['I', 'Informacje o zdjęciu'], ['W', 'Pokaz slajdów'], ['Enter / F11', 'Pełny ekran'], ['T', 'Miniatury'], ['B', 'Konwersja wsadowa'], ['Del', 'Usuń plik (do Kosza)'], ['F2', 'Zmień nazwę pliku'],
   ];
   function keysDlg() { openDialog(T('Skróty klawiszowe'), `<table class="info keys">${KEYS.map((k) => `<tr><th><kbd>${esc(k[0])}</kbd></th><td>${esc(T(k[1]))}</td></tr>`).join('')}</table>`, 'wide'); }
   function about() {
@@ -2348,6 +2534,7 @@
     const k = e.key, c = e.ctrlKey || e.metaKey, s = e.shiftKey;
     const act = (() => {
       if (c && s && (k === 'S' || k === 's')) return () => work && saveAsDlg();
+      if (e.altKey && /^[0-9]$/.test(k) && cur()) { const n = +k; return () => (n <= 5 ? setMark(cur(), { r: n }) : setMark(cur(), { l: ['red', 'yellow', 'green', 'blue'][n - 6] === markOf(cur()).l ? '' : ['red', 'yellow', 'green', 'blue'][n - 6] })); }
       if (c && s && (k === 'P' || k === 'p')) return () => (desktop || web) && shotDlg();
       if (c && s && (k === 'T' || k === 't')) return () => work && ocrDlg();
       if (c) return { s: () => save(false), o: openFiles, z: undo, y: redoIt, r: resizeDlg, g: () => effect(C.gray), c: copyImg, p: printImg, '0': () => setZoom(0), '=': () => zoomStep(1), '+': () => zoomStep(1), '-': () => zoomStep(-1) }[k.toLowerCase()];

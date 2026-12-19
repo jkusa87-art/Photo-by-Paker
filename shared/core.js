@@ -355,6 +355,70 @@
   }
   function indexOf(a, b) { outer: for (let i = 0; i <= a.length - b.length; i++) { for (let j = 0; j < 8; j++) if (a[i + j] !== b[j]) continue outer; return i; } return -1; }
 
+
+  /* ---------- opis, autor, prawa autorskie w EXIF (bez przekodowania) ---------- */
+  /* Nowy katalog IFD0 dopisywany na końcu danych TIFF: stare wpisy + nowe teksty; reszta danych zostaje na miejscu */
+  function setExifText(jpg, f) {
+    if (jpg[0] !== 0xff || jpg[1] !== 0xd8) return null;
+    let seg = exifSegment(jpg);
+    if (!seg) { const d = setJpegDate(jpg, exifDate(new Date())); if (!d) return null; jpg = d; seg = exifSegment(jpg); }
+    const at = indexOf(jpg, seg), t = 10, v0 = new DataView(seg.buffer, seg.byteOffset, seg.byteLength), le = v0.getUint16(t) === 0x4949;
+    const u16 = (x) => v0.getUint16(t + x, le), u32 = (x) => v0.getUint32(t + x, le), tlen = seg.length - t, ifd0 = u32(4), n = u16(ifd0);
+    const ents = []; for (let i = 0; i < n; i++) { const e = ifd0 + 2 + i * 12; ents.push(Array.from(seg.subarray(t + e, t + e + 12))); }
+    const next = u32(ifd0 + 2 + n * 12), enc = new TextEncoder();
+    const u16le = (str) => { const a = new Uint8Array(str.length * 2 + 2); for (let i = 0; i < str.length; i++) { a[i * 2] = str.charCodeAt(i) & 255; a[i * 2 + 1] = str.charCodeAt(i) >> 8; } return a; };
+    /* teksty ASCII/UTF-8 + znaczniki Windows (XPComment, XPAuthor) w UTF-16, żeby Eksplorator pokazał polskie litery */
+    const want = [[0x010e, f.desc], [0x013b, f.artist], [0x8298, f.copyright], [0x9c9c, f.desc == null ? null : f.desc === '' ? '' : u16le(f.desc)], [0x9c9d, f.artist == null ? null : f.artist === '' ? '' : u16le(f.artist)]].filter((x) => x[1] != null);
+    const tagOf = (e) => (le ? e[0] | (e[1] << 8) : (e[0] << 8) | e[1]);
+    let kept = ents.filter((e) => !want.some((w) => w[0] === tagOf(e)));
+    const extra = []; let dataOff = tlen + 2 + (kept.length + want.filter((w) => w[1] !== '').length) * 12 + 4; if (dataOff % 2) dataOff++;
+    const newEnts = [];
+    for (const [tag, val] of want) {
+      if (val === '') continue;
+      const bin = val instanceof Uint8Array, b = bin ? val : enc.encode(String(val).replace(/[^\x20-\x7e\u00a0-\uffff]/g, ' ')), len = bin ? b.length : b.length + 1, e = new Uint8Array(12), dv = new DataView(e.buffer);
+      dv.setUint16(0, tag, le); dv.setUint16(2, bin ? 1 : 2, le); dv.setUint32(4, len, le);
+      if (len <= 4) { e.set(b, 8); } else { dv.setUint32(8, dataOff, le); extra.push([dataOff, b]); dataOff += len + (len % 2); }
+      newEnts.push(Array.from(e));
+    }
+    kept = kept.concat(newEnts).sort((a, b) => tagOf(a) - tagOf(b));
+    let size = tlen + 2 + kept.length * 12 + 4; if (size % 2) size++;
+    const end = extra.length ? extra[extra.length - 1][0] + extra[extra.length - 1][1].length + 1 + ((extra[extra.length - 1][1].length + 1) % 2) : size;
+    const tiffNew = new Uint8Array(Math.max(size, end)); tiffNew.set(seg.subarray(t)); const dv = new DataView(tiffNew.buffer);
+    let p = tlen; dv.setUint16(p, kept.length, le); p += 2; for (const e of kept) { tiffNew.set(e, p); p += 12; } dv.setUint32(p, next, le);
+    for (const [o, b] of extra) tiffNew.set(b, o);
+    dv.setUint32(4, tlen, le);
+    if (tiffNew.length + 8 > 65533) return null;
+    const segNew = new Uint8Array(10 + tiffNew.length); segNew.set(seg.subarray(0, 10)); new DataView(segNew.buffer).setUint16(2, segNew.length - 2); segNew.set(tiffNew, 10);
+    const out = new Uint8Array(jpg.length - seg.length + segNew.length); out.set(jpg.subarray(0, at)); out.set(segNew, at); out.set(jpg.subarray(at + seg.length), at + segNew.length);
+    return out;
+  }
+  function exifText(jpg) {
+    const seg = exifSegment(jpg); if (!seg) return {};
+    const v = new DataView(seg.buffer, seg.byteOffset, seg.byteLength), t = 10, le = v.getUint16(t) === 0x4949, u16 = (x) => v.getUint16(t + x, le), u32 = (x) => v.getUint32(t + x, le), out = {};
+    const ifd0 = u32(4), n = u16(ifd0), dec = new TextDecoder();
+    for (let i = 0; i < n; i++) { const e = ifd0 + 2 + i * 12, tag = u16(e), type = u16(e + 2), cnt = u32(e + 4); if (type !== 2) continue; const k = { 0x010e: 'desc', 0x013b: 'artist', 0x8298: 'copyright' }[tag]; if (!k) continue; const o = cnt > 4 ? t + u32(e + 8) : t + e + 8; out[k] = dec.decode(seg.subarray(o, o + cnt)).replace(/\0+$/, '').trim(); }
+    return out;
+  }
+  /* Usuwa wszystkie metadane (EXIF, XMP, IPTC, komentarze) – bez przekodowania obrazu */
+  function stripMeta(jpg) {
+    if (jpg[0] !== 0xff || jpg[1] !== 0xd8) return null;
+    const parts = [jpg.subarray(0, 2)]; let p = 2;
+    while (p + 4 <= jpg.length) {
+      if (jpg[p] !== 0xff) return null;
+      const m = jpg[p + 1], len = (jpg[p + 2] << 8) | jpg[p + 3];
+      if (m === 0xda) { parts.push(jpg.subarray(p)); break; }
+      const drop = (m >= 0xe1 && m <= 0xef) || m === 0xfe;
+      if (!drop) parts.push(jpg.subarray(p, p + 2 + len));
+      p += 2 + len;
+    }
+    const out = new Uint8Array(parts.reduce((a, b) => a + b.length, 0)); let q = 0; for (const b of parts) { out.set(b, q); q += b.length; } return out;
+  }
+  /* Wzór nazwy z daty: RRRR, MM, DD, GG, mm, SS + {name} i {n} */
+  function datePattern(p, d, name, i) {
+    const z = (x) => String(x).padStart(2, '0');
+    return pattern(String(p).replace(/RRRR|YYYY/g, d.getFullYear()).replace(/MM/g, z(d.getMonth() + 1)).replace(/DD/g, z(d.getDate())).replace(/GG|HH/g, z(d.getHours())).replace(/mm/g, z(d.getMinutes())).replace(/SS|ss/g, z(d.getSeconds())), name, i);
+  }
+
   /* ---------- zapis BMP (24-bit) ---------- */
   function bmp(w, h, rgba) {
     const row = (w * 3 + 3) & ~3, size = 54 + row * h, b = new Uint8Array(size), v = new DataView(b.buffer);
@@ -543,5 +607,5 @@
   /* Histogram jasności (256 wartości) */
   function histogram(d) { const h = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) h[(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0]++; return h; }
 
-  return { curveLut, levelsLut, wbGains, applyLuts, palette, hex, denoise, EXT, RAW, rawPreview, tiffInfo, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
+  return { setExifText, exifText, stripMeta, datePattern, curveLut, levelsLut, wbGains, applyLuts, palette, hex, denoise, EXT, RAW, rawPreview, tiffInfo, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
 });

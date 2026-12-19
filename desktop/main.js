@@ -111,6 +111,17 @@ else {
     if (!name || fs.existsSync(dst)) return null;
     try { await fs.promises.rename(src, dst); return dst; } catch { return null; }
   });
+  /* przeniesienie lub kopia do folderu (tworzy foldery, nie nadpisuje istniejących plików) */
+  ipcMain.handle('moveTo', async (e, src, dir, copy) => {
+    try {
+      const s0 = String(src), d0 = String(dir); await fs.promises.mkdir(d0, { recursive: true });
+      const ext = path.extname(s0), stem = path.basename(s0, ext); let dst = path.join(d0, stem + ext);
+      for (let k = 2; fs.existsSync(dst); k++) { if (path.resolve(dst) === path.resolve(s0)) return dst; dst = path.join(d0, `${stem} (${k})${ext}`); }
+      if (copy) await fs.promises.copyFile(s0, dst);
+      else { try { await fs.promises.rename(s0, dst); } catch { await fs.promises.copyFile(s0, dst); await fs.promises.unlink(s0); } }
+      return dst;
+    } catch { return null; }
+  });
   ipcMain.on('showFile', (e, f) => { try { const p = String(f); if (fs.statSync(p).isDirectory()) shell.openPath(p); else shell.showItemInFolder(p); } catch { /* brak pliku */ } });
   ipcMain.handle('wallpaper', async (e, data) => {
     try {

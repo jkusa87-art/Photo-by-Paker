@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('paker', {
   wallpaper: (d) => ipcRenderer.invoke('wallpaper', d),
   captureList: () => ipcRenderer.invoke('captureList'),
   capture: (id, delay) => ipcRenderer.invoke('capture', String(id), +delay || 0),
+  moveTo: (src, dir, copy) => ipcRenderer.invoke('moveTo', String(src), String(dir), !!copy),
+  sep,
   join: (dir, name) => String(dir).replace(/[\\/]+$/, '') + sep + String(name),
   pathOf: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   onOpen: (cb) => { ipcRenderer.on('open', (e, p) => cb(String(p || ''))); },
