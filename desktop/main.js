@@ -11,7 +11,7 @@ const { execFile } = require('child_process');
 
 let win = null, curLang = '', closing = false, pendingOpen = null;
 const OK_URL = /^(https?:|mailto:)/i;
-const EXT = ['jpg', 'jpeg', 'jfif', 'pjpeg', 'png', 'apng', 'gif', 'webp', 'bmp', 'dib', 'ico', 'cur', 'avif', 'svg', 'heic', 'heif', 'hif', 'tif', 'tiff'];
+const EXT = ['jpg', 'jpeg', 'jfif', 'pjpeg', 'png', 'apng', 'gif', 'webp', 'bmp', 'dib', 'ico', 'cur', 'avif', 'svg', 'heic', 'heif', 'hif', 'tif', 'tiff', 'dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'orf', 'rw2', 'raf', 'pef', 'srw', 'x3f', '3fr', 'erf', 'kdc', 'mrw', 'iiq', 'rwl'];
 const isImg = (p) => EXT.includes(path.extname(p).slice(1).toLowerCase());
 const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
@@ -23,7 +23,7 @@ function tr(k) { const I = i18n(); return I ? I.translator(curLang || I.pick('',
 function argFile(argv) {
   for (const a of argv.slice(app.isPackaged ? 1 : 2)) {
     if (!a || a.startsWith('-') || path.resolve(a) === app.getAppPath()) continue;
-    try { const p = path.resolve(a); const st = fs.statSync(p); if (st.isFile() && isImg(p)) return p; if (st.isDirectory()) return p; } catch { /* to nie plik */ }
+    try { const p = path.resolve(a); const st = fs.statSync(p); if (st.isFile() && (isImg(p) || /\.pdf$/i.test(p))) return p; if (st.isDirectory()) return p; } catch { /* to nie plik */ }
   }
   return null;
 }
@@ -50,7 +50,7 @@ function listFolder(dir) {
       .map((d) => info(path.join(dir, d.name))).filter(Boolean).sort((a, b) => coll.compare(a.name, b.name));
   } catch { return []; }
 }
-const FILTERS = () => [{ name: tr('Zdjęcia'), extensions: EXT }];
+const FILTERS = () => [{ name: tr('Zdjęcia'), extensions: EXT.concat(['pdf']) }];
 
 function setWallpaper(file) {
   return new Promise((resolve) => {

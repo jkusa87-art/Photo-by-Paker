@@ -82,6 +82,11 @@ img.anim.big { width: 128px; height: 128px; }
 #drawbar select { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; flex: none; }
 #drawbar .btn { padding: 7px 12px; margin-left: 4px; flex: none; }
 
+#pickbar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 6px 8px; box-shadow: var(--shadow); white-space: nowrap; }
+#pickbar .sw { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: #888; }
+#pickbar code { font: 13px/1 ui-monospace, Consolas, monospace; }
+#pickbar .btn { padding: 6px 12px; }
+
 /* ---------- miniatury ---------- */
 #strip { display: flex; gap: 6px; padding: 6px 10px; overflow-x: auto; overflow-y: hidden; background: var(--bg2); border-top: 1px solid var(--line); flex: none; scrollbar-width: thin; }
 .th { flex: none; width: 92px; border: 2px solid transparent; background: none; border-radius: 10px; padding: 2px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
@@ -211,3 +216,20 @@ html.fs #stage { background: #000; }
 .win img { width: 100%; height: 80px; object-fit: contain; background: var(--card2); border-radius: 6px; }
 .win span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .win:hover { border-color: var(--acc); }
+
+/* ---------- 1.4.0 ---------- */
+.pal { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.pal button { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 6px; cursor: pointer; }
+.pal button span { grid-row: 1 / 3; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); }
+.pal button small { color: var(--tx2); font-size: 11.5px; }
+.pal button:hover { border-color: var(--acc); }
+#dlg .box.side.wide2 { width: min(420px, calc(100% - 32px)); }
+.presets2 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-height: 46vh; overflow: auto; }
+.presets2 button { border: 2px solid transparent; background: none; border-radius: 10px; padding: 3px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; align-items: stretch; font-size: 12px; color: var(--tx2); }
+.presets2 canvas { width: 100%; height: 64px; object-fit: cover; border-radius: 7px; }
+.presets2 button.on { border-color: var(--acc); color: var(--tx); }
+#kcv { width: 100%; max-width: 256px; aspect-ratio: 1; display: block; margin: 8px auto 0; background: var(--card2); border-radius: 8px; touch-action: none; cursor: crosshair; }
+.lv { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; align-items: end; margin: 6px 0; }
+.lv label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--tx2); }
+.lv input { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; width: 100%; color: var(--tx); }
+.lv .btn { padding: 7px 10px; }

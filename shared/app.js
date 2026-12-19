@@ -79,6 +79,13 @@
     dup: sv('<rect x="3" y="7" width="12" height="12" rx="2"/><rect x="9" y="3" width="12" height="12" rx="2"/>'),
     shot: sv('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/>'),
     cut: sv('<circle cx="6" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M8.5 7.5L20 18M8.5 16.5L20 6"/>'),
+    cmp: sv('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 2v20"/><path d="M8 10l-2 2 2 2M16 10l2 2-2 2"/>'),
+    pick: sv('<path d="M14 4l6 6-2 2-6-6z"/><path d="M13 7L5 15v4h4l8-8"/>'),
+    palette: sv('<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5S14 15 15 15h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1.3"/><circle cx="10" cy="7" r="1.3"/><circle cx="15" cy="7" r="1.3"/>'),
+    filters: sv('<circle cx="9" cy="9" r="5"/><circle cx="15" cy="9" r="5"/><circle cx="12" cy="15" r="5"/>'),
+    curve: sv('<path d="M3 21V3h18"/><path d="M5 19C9 18 10 9 19 5"/>'),
+    meme: sv('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h10M7 17h10"/>'),
+    noise: sv('<path d="M4 6h.01M8 4h.01M12 6h.01M16 4h.01M20 6h.01M6 10h.01M10 12h.01M14 10h.01M18 12h.01M4 16h.01M8 18h.01M12 16h.01M16 18h.01M20 16h.01"/>'),
     about: sv('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.5"/>'),
   };
 
@@ -121,7 +128,7 @@
   <main id="stage">
     <canvas id="cv"></canvas><img id="anim" alt="" hidden>
     <div id="empty"></div>
-    <div id="cropbar" hidden></div><div id="drawbar" hidden></div>
+    <div id="cropbar" hidden></div><div id="drawbar" hidden></div><div id="pickbar" hidden></div>
     <div id="busy" hidden><i></i></div>
   </main>
   <div id="strip" hidden></div>
@@ -131,7 +138,7 @@
   <div id="toast" hidden></div>
   <div id="splash" hidden></div>
   <div id="show" hidden><img alt=""><div class="sbar"></div></div>
-  <input id="fileIn" type="file" accept="image/*,.jpg,.jpeg,.png,.gif,.webp,.bmp,.ico,.avif,.svg,.heic,.heif,.tif,.tiff" multiple hidden>`;
+  <input id="fileIn" type="file" accept="image/*,.jpg,.jpeg,.png,.gif,.webp,.bmp,.ico,.avif,.svg,.heic,.heif,.tif,.tiff,.pdf,.dng,.cr2,.cr3,.nef,.nrw,.arw,.orf,.rw2,.raf,.pef,.srw" multiple hidden>`;
   $('#appname').textContent = NAME;
   $('#about').title = T('O programie');
   document.querySelectorAll('#tools [data-t]').forEach((b) => { b.title = T(b.dataset.t); b.setAttribute('aria-label', b.title); });
@@ -165,7 +172,32 @@
 
   /* ====================== odczyt plików ====================== */
   const aUrl = (uri) => AHOST + '/uri?u=' + encodeURIComponent(uri);
+  let pdfjs = null; const pdfDocs = new Map();
+  async function pdfLib() {
+    if (!pdfjs) { pdfjs = await import(new URL('lib/pdf.min.mjs', location.href).href); pdfjs.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.min.mjs', location.href).href; }
+    return pdfjs;
+  }
+  async function pdfDoc(it) {
+    if (!pdfDocs.has(it)) pdfDocs.set(it, (async () => { const data = new Uint8Array(await (await blobOf(it)).arrayBuffer()); return (await pdfLib()).getDocument({ data, isEvalSupported: false }).promise; })());
+    return pdfDocs.get(it);
+  }
+  async function pdfPage(doc, n, dpi) {
+    const page = await doc.getPage(n), vp = page.getViewport({ scale: (dpi || 150) / 72 });
+    const c = blank(Math.round(vp.width), Math.round(vp.height)), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: x, viewport: vp }).promise; return c;
+  }
+  /* Pliki PDF na liście zamieniają się w osobne strony */
+  async function expandPdf(items) {
+    const out = [];
+    for (const it of items) {
+      if (C.ext(it.name) !== 'pdf') { out.push(it); continue; }
+      try { const doc = await pdfDoc(it); for (let n = 1; n <= doc.numPages; n++) out.push({ name: `${C.stem(it.name)} – ${T('strona')} ${n}.png`, pdfOf: it, page: n }); }
+      catch (e) { toast(T('Nie udało się otworzyć „{n}”.', { n: it.name })); }
+    }
+    return out;
+  }
   async function blobOf(it) {
+    if (it.pdfOf) { const c = await pdfPage(await pdfDoc(it.pdfOf), it.page, 150); return new Promise((r) => c.toBlob(r, 'image/png')); }
     if (it.blob) return it.blob;
     if (it.file) return it.file;
     if (it.handle) return it.handle.getFile();
@@ -204,8 +236,20 @@
     c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, w * h * 4), w, h), 0, 0);
     return c;
   }
+  /* RAW z aparatu: największy wbudowany podgląd JPEG (pełny rozmiar w większości aparatów), obrócony wg EXIF */
+  async function decodeRaw(all) {
+    const pv = C.rawPreview(all);
+    if (!pv) return decodeTiff(all);
+    const bm = await createImageBitmap(new Blob([pv], { type: 'image/jpeg' }));
+    const own = C.exif(pv), o = own && own.orientation > 1 ? 1 : ((C.tiffInfo(all) || {}).orientation || 1);
+    if (o === 1) return bm;
+    const sw = o >= 5, c = blank(sw ? bm.height : bm.width, sw ? bm.width : bm.height), x = c.getContext('2d');
+    x.translate(c.width / 2, c.height / 2); x.rotate(o === 3 ? Math.PI : o === 6 ? Math.PI / 2 : o === 8 ? -Math.PI / 2 : 0); x.drawImage(bm, -bm.width / 2, -bm.height / 2);
+    return c;
+  }
   async function decode(blob, name, bytes) {
     if (!bytes) bytes = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
+    if (C.RAW.includes(C.ext(name))) return decodeRaw(bytes.length === blob.size ? bytes : new Uint8Array(await blob.arrayBuffer()));
     const kind = C.sniff(bytes) || ({ heic: 'heic', heif: 'heic', hif: 'heic', tif: 'tif', tiff: 'tif' }[C.ext(name)] || '');
     if (kind === 'heic' || kind === 'tif') {
       const all = bytes.length === blob.size ? bytes : new Uint8Array(await blob.arrayBuffer());
@@ -250,7 +294,7 @@
     if (i === idx && !force) return;
     if (!(await confirmLeave())) return;
     const seq = ++loadSeq, it = list[i];
-    idx = i; dirty = false; hist = []; redo = []; sel = null; setCrop(false); drawMode = false; shape = null; renderDrawBar(); if (persp) setPersp(false); zoom = 0; panX = panY = 0;
+    idx = i; dirty = false; hist = []; redo = []; sel = null; setCrop(false); drawMode = false; shape = null; renderDrawBar(); if (persp) setPersp(false); compare = false; if (picker) setPicker(false); zoom = 0; panX = panY = 0;
     if (animUrl) { URL.revokeObjectURL(animUrl); animUrl = ''; }
     renderStatus(); markStrip();
     busy(true);
@@ -293,6 +337,7 @@
   async function setList(items, start) {
     if (!items.length) { toast(T('Brak zdjęć w wybranym miejscu.')); return; }
     if (!(await confirmLeave())) return;
+    if (items.some((x) => C.ext(x.name) === 'pdf')) { busy(true); items = await expandPdf(items); busy(false); if (!items.length) return; }
     dirty = false;
     list = items; idx = -1; decoded.clear(); thumbCache.clear();
     renderStrip();
@@ -337,7 +382,7 @@
     if (window.showDirectoryPicker) {
       let dir; try { dir = await window.showDirectoryPicker(); } catch (e) { return; }
       const items = [];
-      for await (const h of dir.values()) if (h.kind === 'file' && C.isImage(h.name)) items.push({ name: h.name, handle: h });
+      for await (const h of dir.values()) if (h.kind === 'file' && C.isImage(h.name) && C.ext(h.name) !== 'pdf') items.push({ name: h.name, handle: h });
       items.sort((a, b) => C.natural(a.name, b.name));
       setList(items, 0);
     }
@@ -445,7 +490,7 @@
       ctx.drawImage(preview || work, v.x, v.y, v.w, v.h);
     }
     if (shape) { ctx.save(); ctx.translate(v.x, v.y); ctx.scale(v.s, v.s); renderShape(ctx, shape); ctx.restore(); }
-    drawPersp(v);
+    drawPersp(v); drawCompare(v);
     if (sel && sel.w > 0 && sel.h > 0) {
       const x = v.x + sel.x * v.s, y = v.y + sel.y * v.s, w = sel.w * v.s, h = sel.h * v.s;
       ctx.fillStyle = 'rgba(0,0,0,.45)';
@@ -531,6 +576,9 @@
     ptrs.set(e.pointerId, { x: px, y: py });
     if (ptrs.size === 2) { const [a, b] = Array.from(ptrs.values()); drag = { pinch: true, d: Math.hypot(a.x - b.x, a.y - b.y), s: scale(), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; return; }
     if (persp) { const h = perspHit(px, py); drag = h >= 0 ? { persp: h } : null; return; }
+    if (compare) { const v = viewRect(); cmpX = Math.max(0, Math.min(1, (px - v.x) / v.w)); drag = { cmp: true }; draw(); return; }
+    if (grayPick) { const p = imgPt(px, py); if (p.x >= 0 && p.y >= 0 && p.x < work.width && p.y < work.height) { const d = work.getContext('2d', { willReadFrequently: true }).getImageData(Math.floor(p.x), Math.floor(p.y), 1, 1).data; const f = grayPick; grayPick = null; f([d[0], d[1], d[2]]); } return; }
+    if (picker) { pickAt(px, py, true); return; }
     if (drawMode && e.button === 0) {
       const p = imgPt(px, py), t = store.get('dTool', 'pen');
       shape = { t, c: store.get('dColor', '#ff3b30'), w: store.get('dWidth', 4) / scale(), pts: [p, p] };
@@ -552,6 +600,9 @@
     if (!work) return;
     const r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
     if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: px, y: py });
+    if (picker && !drag) { pickAt(px, py, false); stage.style.cursor = 'crosshair'; return; }
+    if (drag && drag.cmp) { const v = viewRect(); cmpX = Math.max(0, Math.min(1, (px - v.x) / v.w)); draw(); return; }
+    if (!drag && compare) { stage.style.cursor = 'ew-resize'; return; }
     if (!drag && persp) { stage.style.cursor = perspHit(px, py) >= 0 ? 'move' : ''; return; }
     if (drag && drag.persp != null) { const p = imgPt(px, py); persp[drag.persp] = { x: Math.max(0, Math.min(work.width, p.x)), y: Math.max(0, Math.min(work.height, p.y)) }; draw(); return; }
     if (!drag && drawMode) { stage.style.cursor = 'crosshair'; return; }
@@ -606,7 +657,7 @@
   function endPtr(e) {
     ptrs.delete(e.pointerId);
     if (!drag) return;
-    if (drag.persp != null) { drag = null; return; }
+    if (drag.persp != null || drag.cmp) { drag = null; return; }
     if (drag.pinch) { if (ptrs.size === 0) drag = null; return; }
     if (drag.draw) { drag = null; finishShape(); return; }
     if (drag.pan) {
@@ -1397,9 +1448,18 @@
     const anim = has && !!animUrl;
     openMenu($('#bTools'), [
       ['pdf', T('Zdjęcia → PDF…'), ICO.pdf, false, '', pdfDlg],
+      ['pdf2', T('PDF → zdjęcia…'), ICO.pdf, false, '', pdf2imgDlg],
       ['collage', T('Kolaż…'), ICO.collage, false, '', collageDlg],
       ['gif', T('GIF z kilku zdjęć…'), ICO.gif, false, '', gifDlg],
       anim && window.ImageDecoder ? ['frames', T('Zapisz klatki animacji'), ICO.gif, false, '', gifFrames] : null,
+      ['-'],
+      ['filters', T('Filtry…'), ICO.filters, !has, '', filtersDlg],
+      ['curve', T('Krzywe, poziomy i balans bieli…'), ICO.curve, !has, '', curvesDlg],
+      ['noise', T('Odszumianie i poprawa starych zdjęć…'), ICO.noise, !has, '', denoiseDlg],
+      ['cmp', T('Porównaj przed i po'), ICO.cmp, !has, '\\', () => setCompare(!compare)],
+      ['pick', T('Pipeta (kolor spod kursora)'), ICO.pick, !has, 'K', () => setPicker(!picker)],
+      ['palette', T('Paleta kolorów zdjęcia'), ICO.palette, !has, '', paletteDlg],
+      ['meme', T('Mem…'), ICO.meme, !has, '', memeDlg],
       ['-'],
       ['wm', T('Znak wodny…'), ICO.wm, !has, '', () => wmDlg(false)],
       ['bg', T('Usuń tło…'), ICO.cut, !has, '', bgDlg],
@@ -1854,6 +1914,195 @@
     $('#bgok').onclick = () => { const m = mode, col = $('#bgc').value; closeDialog(); commit(bgCompose(work, mask, m, col), true); if (m === 'none') store.set('fmt', 'png'); };
   }
 
+
+  /* ====================== 1.4.0: PDF → zdjęcia, porównanie, pipeta, paleta, filtry, krzywe, odszumianie, memy ====================== */
+  async function pdf2imgDlg() {
+    let files = list.filter((x) => x.pdfOf).map((x) => x.pdfOf).filter((v, i, a) => a.indexOf(v) === i);
+    const src = srcRow(() => files, (r) => { files = r.filter((x) => C.ext(x.name) === 'pdf'); });
+    const b = openDialog(T('PDF → zdjęcia'), `${src.html}
+      <div class="grid2"><label class="fld">${esc(T('Format'))}<select id="xf"><option value="jpg">JPG</option><option value="png">PNG</option></select></label>
+      <label class="fld">${esc(T('Jakość wydruku (DPI)'))}<select id="xd"><option>96</option><option selected>150</option><option>200</option><option>300</option></select></label></div>
+      <div class="row end"><button type="button" class="btn" id="xok">${esc(T('Konwertuj'))}</button><button type="button" class="btn off" id="xno">${esc(T('Anuluj'))}</button></div>`);
+    src.bind(b, () => { b.querySelector('.srcn').textContent = T('Pliki PDF: {n}', { n: num(files.length) }); $('#xok').disabled = !files.length; });
+    $('#xno').onclick = closeDialog;
+    $('#xok').onclick = async () => {
+      const fmt = $('#xf').value, dpi = +$('#xd').value, bar = progress(b), out = []; $('#xok').disabled = true;
+      for (const f of files) {
+        try {
+          const doc = await pdfDoc(f);
+          for (let n = 1; n <= doc.numPages; n++) { bar(n / doc.numPages, `${f.name}: ${n} / ${doc.numPages}`); const c = await pdfPage(doc, n, dpi); out.push({ name: `${C.stem(f.name)}_${String(n).padStart(3, '0')}.${fmt}`, data: await encode(c, fmt, 0.92), mime: MIME_OUT[fmt] }); await nextFrame(); }
+        } catch (e) { toast(T('Nie udało się otworzyć „{n}”.', { n: f.name })); }
+      }
+      closeDialog(); if (out.length) { await saveMany(out, C.stem(files[0].name) + '.zip'); toast(T('Zdjęcia: {n}', { n: num(out.length) })); }
+    };
+  }
+
+  /* ---------- porównanie przed i po (suwak) ---------- */
+  let compare = false, cmpX = 0.5;
+  function setCompare(on) { compare = !!on && !!work; if (compare) { setCrop(false); setDraw(false); } if (compare) toast(T('Przeciągnij suwak, żeby porównać. Esc kończy.'), 3000); draw(); }
+  function drawCompare(v) {
+    if (!compare) return;
+    const orig = clean || hist[0] || work, sx = v.x + v.w * cmpX;
+    ctx.save(); ctx.beginPath(); ctx.rect(v.x, v.y, sx - v.x, v.h); ctx.clip(); ctx.drawImage(orig, v.x, v.y, v.w, v.h); ctx.restore();
+    ctx.fillStyle = '#fff'; ctx.fillRect(sx - 1, v.y, 2, v.h);
+    ctx.beginPath(); ctx.arc(sx, v.y + v.h / 2, 14, 0, Math.PI * 2); ctx.fillStyle = '#f08a24'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = '600 12px system-ui'; ctx.textBaseline = 'top';
+    const lb = (t, x, al) => { ctx.textAlign = al; ctx.fillStyle = 'rgba(0,0,0,.55)'; const w = ctx.measureText(t).width + 12; ctx.fillRect(al === 'left' ? x : x - w, v.y + 8, w, 20); ctx.fillStyle = '#fff'; ctx.fillText(t, al === 'left' ? x + 6 : x - 6, v.y + 12); };
+    lb(T('Przed'), v.x + 8, 'left'); lb(T('Po'), v.x + v.w - 8, 'right'); ctx.textAlign = 'left';
+  }
+
+  /* ---------- pipeta ---------- */
+  let picker = false, pickData = null;
+  function setPicker(on) {
+    picker = !!on && !!work; pickData = picker ? work.getContext('2d', { willReadFrequently: true }) : null;
+    const b = $('#pickbar'); b.hidden = !picker; if (picker) b.innerHTML = `<span class="sw"></span><code>—</code><button type="button" class="btn off" id="pkx">${esc(T('Zamknij'))}</button>`;
+    if (picker) $('#pkx').onclick = () => setPicker(false);
+    if (picker) { setCrop(false); setDraw(false); }
+  }
+  function pickAt(px, py, copy) {
+    const p = imgPt(px, py); if (p.x < 0 || p.y < 0 || p.x >= work.width || p.y >= work.height) return;
+    const d = pickData.getImageData(Math.floor(p.x), Math.floor(p.y), 1, 1).data, h = C.hex(d[0], d[1], d[2]);
+    $('#pickbar .sw').style.background = h; $('#pickbar code').textContent = `${h}  ·  RGB ${d[0]}, ${d[1]}, ${d[2]}`;
+    if (copy) { try { navigator.clipboard.writeText(h); toast(T('Skopiowano: {t}', { t: h })); } catch (e) { /* bez schowka */ } }
+  }
+
+  /* ---------- paleta kolorów ---------- */
+  function paletteDlg() {
+    const t = thumbCanvas(work, 300), d = t.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, t.width, t.height).data, pal = C.palette(d, 8);
+    const b = openDialog(T('Paleta kolorów zdjęcia'), `<div class="pal">${pal.map((c) => { const h = C.hex(c[0], c[1], c[2]); return `<button type="button" data-h="${h}"><span style="background:${h}"></span><b>${h}</b><small>RGB ${c[0]}, ${c[1]}, ${c[2]} · ${Math.round(c[3] * 100)}%</small></button>`; }).join('')}</div><p class="hint">${esc(T('Kliknij kolor, żeby skopiować jego kod.'))}</p>`);
+    b.querySelectorAll('[data-h]').forEach((x) => { x.onclick = () => { try { navigator.clipboard.writeText(x.dataset.h); toast(T('Skopiowano: {t}', { t: x.dataset.h })); } catch (e) { /* bez schowka */ } }; });
+  }
+
+  /* ---------- filtry jednym kliknięciem ---------- */
+  const PRESETS = [
+    ['Oryginał', null],
+    ['Żywy', { saturation: 35, contrast: 12 }],
+    ['Ciepły', { temp: 35, saturation: 8 }],
+    ['Chłodny', { temp: -35, contrast: 6 }],
+    ['Vintage', { saturation: -35, contrast: -12, brightness: 6, temp: 25, fade: 28, vig: true }],
+    ['Czarno-biały', { gray: true, contrast: 18 }],
+    ['Noir', { gray: true, contrast: 45, brightness: -6, vig: true }],
+    ['Sepia', { sepia: true }],
+    ['Matowy', { contrast: -18, fade: 35, saturation: -10 }],
+    ['Dramatyczny', { contrast: 38, saturation: -15, brightness: -5, vig: true }],
+    ['Jasny', { brightness: 18, contrast: -6, gamma: 1.15 }],
+    ['Zachód słońca', { temp: 55, tint: 12, saturation: 15, contrast: 8 }],
+  ];
+  function presetApply(d, o, k) {
+    if (!o) return;
+    const orig = k < 1 ? new Uint8ClampedArray(d.data) : null;
+    if (o.temp || o.tint) { const g = C.wbGains(o.temp, o.tint), I = C.levelsLut(0, 1, 255); C.applyLuts(d.data, I, I, I, I, g); }
+    C.adjust(d.data, { brightness: o.brightness || 0, contrast: o.contrast || 0, saturation: o.saturation || 0, gamma: o.gamma || 1, hue: 0 });
+    if (o.fade) { const f = o.fade * 0.6; for (let i = 0; i < d.data.length; i += 4) for (let c = 0; c < 3; c++) d.data[i + c] = f + d.data[i + c] * (1 - f / 255); }
+    if (o.gray) C.gray(d.data); if (o.sepia) C.sepia(d.data); if (o.vig) C.vignette(d.data, d.width, d.height);
+    if (orig) for (let i = 0; i < d.data.length; i++) d.data[i] = orig[i] + (d.data[i] - orig[i]) * k;
+  }
+  function filtersDlg() {
+    const small = thumbCanvas(work, 140), base = thumbCanvas(work, 1600);
+    const b = openDialog(T('Filtry'), `<div class="presets2">${PRESETS.map((p2, i) => `<button type="button" data-i="${i}"${i ? '' : ' class="on"'}><canvas width="${small.width}" height="${small.height}"></canvas><span>${esc(T(p2[0]))}</span></button>`).join('')}</div>
+      <label class="sl"><span>${esc(T('Siła'))}</span><input type="range" id="fk" min="0" max="100" value="100"><output id="fko">100%</output></label>
+      <div class="row end"><button type="button" class="btn" id="fok">${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="fno">${esc(T('Anuluj'))}</button></div>`, 'side wide2');
+    let cur2 = 0;
+    b.querySelectorAll('.presets2 button').forEach((x) => {
+      const cv2 = x.querySelector('canvas'), cx2 = cv2.getContext('2d', { willReadFrequently: true }); cx2.drawImage(small, 0, 0);
+      const d = cx2.getImageData(0, 0, cv2.width, cv2.height); presetApply(d, PRESETS[+x.dataset.i][1], 1); cx2.putImageData(d, 0, 0);
+      x.onclick = () => { cur2 = +x.dataset.i; b.querySelectorAll('.presets2 button').forEach((y) => y.classList.toggle('on', y === x)); pv(); };
+    });
+    const pv = () => { const k = +$('#fk').value / 100; $('#fko').textContent = Math.round(k * 100) + '%'; preview = pixels((d) => presetApply(d, PRESETS[cur2][1], k), base); draw(); };
+    $('#fk').oninput = pv;
+    dlgClose = () => { preview = null; draw(); };
+    $('#fno').onclick = closeDialog;
+    $('#fok').onclick = async () => { const k = +$('#fk').value / 100, o = PRESETS[cur2][1]; closeDialog(); if (!o) return; busy(true); await nextFrame(); try { commit(pixels((d) => presetApply(d, o, k), work, sel && sel.w && sel.h ? sel : null), true); } finally { busy(false); } };
+  }
+
+  /* ---------- krzywe, poziomy, balans bieli ---------- */
+  function curvesDlg() {
+    const base = thumbCanvas(work, 1600), bd = base.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, base.width, base.height);
+    const st = { ch: 'rgb', pts: { rgb: [[0, 0], [255, 255]], r: [[0, 0], [255, 255]], g: [[0, 0], [255, 255]], b: [[0, 0], [255, 255]] }, lv: { rgb: [0, 1, 255], r: [0, 1, 255], g: [0, 1, 255], b: [0, 1, 255] }, temp: 0, tint: 0 };
+    const hist = { rgb: new Uint32Array(256), r: new Uint32Array(256), g: new Uint32Array(256), b: new Uint32Array(256) };
+    for (let i = 0; i < bd.data.length; i += 4) { hist.r[bd.data[i]]++; hist.g[bd.data[i + 1]]++; hist.b[bd.data[i + 2]]++; hist.rgb[(bd.data[i] * 0.299 + bd.data[i + 1] * 0.587 + bd.data[i + 2] * 0.114) | 0]++; }
+    const b = openDialog(T('Krzywe, poziomy i balans bieli'), `<div class="seg" id="kc"><button type="button" data-c="rgb" class="on">RGB</button><button type="button" data-c="r">R</button><button type="button" data-c="g">G</button><button type="button" data-c="b">B</button></div>
+      <canvas id="kcv" width="256" height="256"></canvas>
+      <p class="hint">${esc(T('Kliknij, żeby dodać punkt, przeciągnij, żeby go przesunąć, kliknij dwukrotnie, żeby usunąć.'))}</p>
+      <div class="lv"><label>${esc(T('Czerń'))}<input type="number" id="l0" min="0" max="254" value="0"></label><label>Gamma<input type="number" id="l1" min="0.1" max="5" step="0.05" value="1"></label><label>${esc(T('Biel'))}<input type="number" id="l2" min="1" max="255" value="255"></label><button type="button" class="btn off" id="lauto">${esc(T('Automatycznie'))}</button></div>
+      <label class="sl"><span>${esc(T('Temperatura'))}</span><input type="range" id="wt" min="-100" max="100" value="0"><output id="wto">0</output></label>
+      <label class="sl"><span>${esc(T('Odcień'))}</span><input type="range" id="wn" min="-100" max="100" value="0"><output id="wno2">0</output></label>
+      <div class="row"><button type="button" class="btn off" id="wgp">${ICO.pick}<span>${esc(T('Wskaż szary punkt'))}</span></button><button type="button" class="btn off" id="kres">${esc(T('Wyzeruj'))}</button></div>
+      <div class="row end"><button type="button" class="btn" id="kok">${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="kno">${esc(T('Anuluj'))}</button></div>`, 'side');
+    const cv2 = $('#kcv'), cx2 = cv2.getContext('2d');
+    const luts = () => { const L = {}; for (const c of ['rgb', 'r', 'g', 'b']) { const cl = C.curveLut(st.pts[c]), ll = C.levelsLut(st.lv[c][0], st.lv[c][1], st.lv[c][2]); L[c] = new Uint8ClampedArray(256).map((_, i) => cl[ll[i]]); } return L; };
+    const apply = (d) => { const L = luts(); C.applyLuts(d.data, L.rgb, L.r, L.g, L.b, st.temp || st.tint ? C.wbGains(st.temp, st.tint) : null); };
+    const paint = () => {
+      const h = hist[st.ch], mx = Math.max(...h) || 1, col = { rgb: '#888', r: '#e55', g: '#4b4', b: '#58f' }[st.ch];
+      cx2.clearRect(0, 0, 256, 256); cx2.fillStyle = 'rgba(127,127,127,.25)'; for (let i = 0; i < 256; i++) { const v = Math.sqrt(h[i] / mx) * 256; cx2.fillRect(i, 256 - v, 1, v); }
+      cx2.strokeStyle = 'rgba(127,127,127,.35)'; cx2.lineWidth = 1; cx2.beginPath(); for (let k = 1; k < 4; k++) { cx2.moveTo(k * 64, 0); cx2.lineTo(k * 64, 256); cx2.moveTo(0, k * 64); cx2.lineTo(256, k * 64); } cx2.stroke();
+      const lut = C.curveLut(st.pts[st.ch]); cx2.strokeStyle = col; cx2.lineWidth = 2; cx2.beginPath(); for (let x = 0; x < 256; x++) cx2.lineTo(x, 255 - lut[x]); cx2.stroke();
+      for (const p2 of st.pts[st.ch]) { cx2.beginPath(); cx2.arc(p2[0], 255 - p2[1], 5, 0, Math.PI * 2); cx2.fillStyle = '#fff'; cx2.fill(); cx2.strokeStyle = col; cx2.stroke(); }
+    };
+    let raf = 0; const pv = () => { paint(); if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const d = new ImageData(new Uint8ClampedArray(bd.data), bd.width, bd.height); apply(d); preview = toCanvas(base); preview.getContext('2d').putImageData(d, 0, 0); draw(); }); };
+    const syncLv = () => { const l = st.lv[st.ch]; $('#l0').value = l[0]; $('#l1').value = l[1]; $('#l2').value = l[2]; };
+    b.querySelector('#kc').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; st.ch = x.dataset.c; b.querySelectorAll('#kc button').forEach((y) => y.classList.toggle('on', y === x)); syncLv(); pv(); };
+    let dragI = -1;
+    const pt = (e) => { const r = cv2.getBoundingClientRect(); return [Math.max(0, Math.min(255, Math.round(((e.clientX - r.left) / r.width) * 255))), Math.max(0, Math.min(255, Math.round(255 - ((e.clientY - r.top) / r.height) * 255)))]; };
+    cv2.onpointerdown = (e) => { cv2.setPointerCapture(e.pointerId); const p2 = pt(e), P = st.pts[st.ch]; dragI = P.findIndex((q) => Math.abs(q[0] - p2[0]) < 10 && Math.abs(q[1] - p2[1]) < 10); if (dragI < 0) { P.push(p2); P.sort((a, c) => a[0] - c[0]); dragI = P.indexOf(p2); } pv(); };
+    cv2.onpointermove = (e) => { if (dragI < 0) return; const P = st.pts[st.ch], p2 = pt(e); const lo = dragI ? P[dragI - 1][0] + 1 : 0, hi = dragI < P.length - 1 ? P[dragI + 1][0] - 1 : 255; P[dragI] = [Math.max(lo, Math.min(hi, p2[0])), p2[1]]; pv(); };
+    cv2.onpointerup = () => { dragI = -1; };
+    cv2.ondblclick = (e) => { const p2 = pt(e), P = st.pts[st.ch]; const i = P.findIndex((q) => Math.abs(q[0] - p2[0]) < 10 && Math.abs(q[1] - p2[1]) < 10); if (i > 0 && i < P.length - 1) { P.splice(i, 1); pv(); } };
+    ['l0', 'l1', 'l2'].forEach((id, k) => { $('#' + id).oninput = () => { st.lv[st.ch][k] = +$('#' + id).value; pv(); }; });
+    $('#lauto').onclick = () => { for (const c of ['r', 'g', 'b']) { const h = hist[c]; let n = 0; for (const v of h) n += v; let s0 = 0, lo = 0, hi = 255; while (lo < 254 && (s0 += h[lo]) < n * 0.003) lo++; s0 = 0; while (hi > lo + 1 && (s0 += h[hi]) < n * 0.003) hi--; st.lv[c] = [lo, 1, hi]; } syncLv(); pv(); };
+    $('#wt').oninput = () => { st.temp = +$('#wt').value; $('#wto').textContent = st.temp; pv(); };
+    $('#wn').oninput = () => { st.tint = +$('#wn').value; $('#wno2').textContent = st.tint; pv(); };
+    $('#kres').onclick = () => { for (const c of ['rgb', 'r', 'g', 'b']) { st.pts[c] = [[0, 0], [255, 255]]; st.lv[c] = [0, 1, 255]; } st.temp = st.tint = 0; $('#wt').value = $('#wn').value = 0; $('#wto').textContent = $('#wno2').textContent = '0'; syncLv(); pv(); };
+    /* szary punkt: kliknięcie na zdjęciu ustawia mnożniki kanałów tak, by ten kolor stał się szary */
+    $('#wgp').onclick = () => { grayPick = (rgb) => { const m = (rgb[0] + rgb[1] + rgb[2]) / 3; for (const [c, v] of [['r', rgb[0]], ['g', rgb[1]], ['b', rgb[2]]]) st.lv[c] = [0, 1, Math.max(30, Math.min(255, Math.round((255 * v) / Math.max(1, m))))]; st.temp = st.tint = 0; syncLv(); pv(); }; toast(T('Kliknij na zdjęciu coś, co powinno być szare lub białe.'), 3000); };
+    dlgClose = () => { preview = null; grayPick = null; draw(); };
+    $('#kno').onclick = closeDialog;
+    $('#kok').onclick = async () => { closeDialog(); busy(true); await nextFrame(); try { commit(pixels(apply, work, sel && sel.w && sel.h ? sel : null), true); } finally { busy(false); } };
+    pv();
+  }
+  let grayPick = null;
+
+  /* ---------- odszumianie i poprawa starych zdjęć ---------- */
+  function denoiseDlg() {
+    const base = thumbCanvas(work, 1200);
+    const b = openDialog(T('Odszumianie i poprawa starych zdjęć'), `<label class="sl"><span>${esc(T('Odszumianie'))}</span><input type="range" id="nz" min="0" max="100" value="40"><output id="nzo">40</output></label>
+      <label class="chk"><input type="checkbox" id="nza"> ${esc(T('Popraw kolory i kontrast'))}</label>
+      <label class="chk"><input type="checkbox" id="nzs"> ${esc(T('Wyostrz'))}</label>
+      <label class="chk"><input type="checkbox" id="nzf"> ${esc(T('Usuń żółknięcie (stare odbitki)'))}</label>
+      <div class="row end"><button type="button" class="btn" id="nok">${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="nno">${esc(T('Anuluj'))}</button></div>`, 'side');
+    const fn = (d, o) => { if (o.f) { const I = C.levelsLut(0, 1, 255); C.applyLuts(d.data, I, I, I, I, C.wbGains(-30, 0)); } if (o.a) C.autoLevels(d.data); for (let k = 0; k < (o.n > 66 ? 2 : o.n > 0 ? 1 : 0); k++) C.denoise(d, o.n); if (o.s) C.convolve(d, C.KERNEL.sharpen); };
+    const opts = () => ({ n: +$('#nz').value, a: $('#nza').checked, s: $('#nzs').checked, f: $('#nzf').checked });
+    let tm = 0; const pv = () => { $('#nzo').textContent = $('#nz').value; clearTimeout(tm); tm = setTimeout(() => { preview = pixels((d) => fn(d, opts()), base); draw(); }, 120); };
+    b.querySelectorAll('input').forEach((x) => { x.oninput = pv; x.onchange = pv; });
+    dlgClose = () => { preview = null; draw(); };
+    $('#nno').onclick = closeDialog;
+    $('#nok').onclick = async () => { const o = opts(); closeDialog(); busy(true); await nextFrame(); try { commit(pixels((d) => fn(d, o), work, sel && sel.w && sel.h ? sel : null), true); } finally { busy(false); } };
+    pv();
+  }
+
+  /* ---------- mem ---------- */
+  function memeDlg() {
+    const b = openDialog(T('Mem'), `<label class="fld">${esc(T('Tekst u góry'))}<input type="text" id="mt"></label><label class="fld">${esc(T('Tekst na dole'))}<input type="text" id="mb"></label>
+      <label class="sl"><span>${esc(T('Rozmiar'))}</span><input type="range" id="ms" min="4" max="20" value="10"><output id="mso">10</output></label>
+      <label class="chk"><input type="checkbox" id="mu" checked> ${esc(T('Wielkie litery'))}</label>
+      <div class="row end"><button type="button" class="btn" id="mok">${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="mno">${esc(T('Anuluj'))}</button></div>`, 'side');
+    const render = (src) => {
+      const c = toCanvas(src), x = c.getContext('2d'), size = (c.width * +$('#ms').value) / 100, up = $('#mu').checked;
+      x.font = `900 ${size}px Impact, "Anton", "Arial Black", "Segoe UI Black", sans-serif`; x.textAlign = 'center'; x.lineJoin = 'round'; x.lineWidth = size / 7; x.strokeStyle = '#000'; x.fillStyle = '#fff';
+      const lines = (t) => { const words = (up ? t.toUpperCase() : t).split(/\s+/).filter(Boolean), out = []; let ln = ''; for (const w of words) { const tt = ln ? ln + ' ' + w : w; if (x.measureText(tt).width > c.width * 0.94 && ln) { out.push(ln); ln = w; } else ln = tt; } if (ln) out.push(ln); return out; };
+      const put = (arr, top) => arr.forEach((ln, i) => { const y = top ? size * 0.25 + (i + 1) * size : c.height - size * 0.3 - (arr.length - 1 - i) * size; x.strokeText(ln, c.width / 2, y); x.fillText(ln, c.width / 2, y); });
+      put(lines($('#mt').value), true); put(lines($('#mb').value), false);
+      return c;
+    };
+    const base = thumbCanvas(work, 1600);
+    const pv = () => { $('#mso').textContent = $('#ms').value; preview = render(base); draw(); };
+    b.querySelectorAll('input').forEach((x) => { x.oninput = pv; x.onchange = pv; });
+    dlgClose = () => { preview = null; draw(); };
+    $('#mno').onclick = closeDialog;
+    $('#mok').onclick = () => { const c = render(work); closeDialog(); commit(c, true); };
+    pv(); $('#mt').focus();
+  }
+
   /* ---------- zrzut ekranu ---------- */
   function shotDlg() {
     if (web) return webShot();
@@ -1895,7 +2144,7 @@
   const KEYS = [
     ['→ / PgDn / Spacja', 'Następne zdjęcie'], ['← / PgUp / Backspace', 'Poprzednie zdjęcie'], ['Home / End', 'Pierwsze / ostatnie zdjęcie'],
     ['+ / −', 'Powiększ / pomniejsz'], ['0 / F', 'Dopasuj do okna'], ['1', 'Rozmiar oryginalny'],
-    ['R / L', 'Obróć w prawo / w lewo'], ['H / V', 'Odbij w poziomie / w pionie'], ['C', 'Kadruj'], ['D', 'Rysuj i opisz'], ['Shift + ' + T('przeciągnij'), 'Zaznacz obszar'],
+    ['R / L', 'Obróć w prawo / w lewo'], ['H / V', 'Odbij w poziomie / w pionie'], ['C', 'Kadruj'], ['D', 'Rysuj i opisz'], ['K', 'Pipeta (kolor spod kursora)'], ['\\', 'Porównaj przed i po'], ['Shift + ' + T('przeciągnij'), 'Zaznacz obszar'],
     ['Ctrl+R', 'Zmień rozmiar'], ['Shift+C', 'Kolory i jasność'], ['Ctrl+G', 'Odcienie szarości'], ['Shift+U', 'Automatyczna korekta kolorów'], ['Shift+S', 'Wyostrz'],
     ['Ctrl+Z / Ctrl+Y', 'Cofnij / ponów'], ['Ctrl+S', 'Zapisz'], ['Ctrl+Shift+S', 'Zapisz jako'], ['Ctrl+O', 'Otwórz'],
     ['Ctrl+C / Ctrl+V', 'Kopiuj / wklej'], ['Ctrl+P', 'Drukuj'], ['Ctrl+Shift+P', 'Zrzut ekranu…'], ['I', 'Informacje o zdjęciu'], ['W', 'Pokaz slajdów'], ['Enter / F11', 'Pełny ekran'], ['T', 'Miniatury'], ['B', 'Konwersja wsadowa'], ['Del', 'Usuń plik (do Kosza)'], ['F2', 'Zmień nazwę pliku'],
@@ -1936,10 +2185,10 @@
         ArrowLeft: () => show(idx - 1), PageUp: () => show(idx - 1), Backspace: () => show(idx - 1),
         Home: () => show(0), End: () => show(list.length - 1),
         '+': () => zoomStep(1), '=': () => zoomStep(1), '-': () => zoomStep(-1), '0': () => setZoom(0), f: () => setZoom(0), '1': () => setZoom(1),
-        d: () => setDraw(!drawMode), r: () => rotate(90), l: () => rotate(-90), h: () => flip(true), v: () => flip(false), c: () => setCrop(!cropMode),
+        d: () => setDraw(!drawMode), k: () => setPicker(!picker), '\\': () => setCompare(!compare), r: () => rotate(90), l: () => rotate(-90), h: () => flip(true), v: () => flip(false), c: () => setCrop(!cropMode),
         i: infoDlg, w: slideshow, t: () => { thumbsOn = !thumbsOn; store.set('thumbs', thumbsOn); renderStrip(); }, b: batchDlg,
         Enter: () => (persp ? applyPersp() : cropMode ? cropTo(sel) : toggleFull()), F11: toggleFull, F1: keysDlg, F2: renameFile, Delete: deleteFile,
-        Escape: () => { if (persp) setPersp(false); else if (drawMode) setDraw(false); else if (cropMode) setCrop(false); else if (sel) { sel = null; draw(); renderStatus(); } },
+        Escape: () => { if (compare) setCompare(false); else if (picker) setPicker(false); else if (persp) setPersp(false); else if (drawMode) setDraw(false); else if (cropMode) setCrop(false); else if (sel) { sel = null; draw(); renderStatus(); } },
       }[k.length === 1 ? k.toLowerCase() : k];
     })();
     if (act) { e.preventDefault(); act(); }
@@ -1962,7 +2211,7 @@
     for (const di of its) {
       if (di.kind !== 'file') continue;
       let h = null; try { if (di.getAsFileSystemHandle) h = await di.getAsFileSystemHandle(); } catch (er) { /* brak */ }
-      if (h && h.kind === 'directory') { for await (const c of h.values()) if (c.kind === 'file' && C.isImage(c.name)) items.push({ name: c.name, handle: c }); continue; }
+      if (h && h.kind === 'directory') { for await (const c of h.values()) if (c.kind === 'file' && C.isImage(c.name) && C.ext(c.name) !== 'pdf') items.push({ name: c.name, handle: c }); continue; }
       const f = di.getAsFile(); if (f && (C.isImage(f.name) || /^image\//.test(f.type))) items.push({ name: f.name, file: f, handle: h || null, size: f.size, mtime: f.lastModified });
     }
     items.sort((a, b) => C.natural(a.name, b.name));

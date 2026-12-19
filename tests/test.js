@@ -60,3 +60,13 @@ const dj2 = C.setJpegDate(dj, '2021:05:06 07:08:09');
 assert.strictEqual(dj2.length, dj.length); assert.strictEqual(C.exif(dj2).taken, '2021:05:06 07:08:09');
 assert.strictEqual(C.exifDate(C.parseExifDate('2019:12:31 23:59:58')), '2019:12:31 23:59:58');
 console.log('Testy 1.2.0 OK');
+// 1.4.0
+const lut = C.curveLut([[0, 0], [255, 255]]); assert.strictEqual(lut[100], 100);
+const lut2 = C.curveLut([[0, 0], [128, 160], [255, 255]]); assert.ok(lut2[128] === 160 && lut2[64] > 64 && lut2[200] < 255);
+assert.strictEqual(C.levelsLut(10, 1, 245)[10], 0); assert.strictEqual(C.levelsLut(10, 1, 245)[245], 255);
+assert.strictEqual(C.hex(255, 128, 0), '#FF8000');
+const pal = C.palette(new Uint8ClampedArray([255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255].concat(Array(400).fill(0).map((_, i) => [0, 0, 255, 255][i % 4]))), 3);
+assert.ok(pal.length >= 1 && pal[0][2] === 255);
+const fakeRaw = new Uint8Array([0x49, 0x49, 0x2a, 0, 1, 2, 3, 0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 4, 0, 6, 3, 1, 1, 0, 0xff, 0xda, 0, 2, 9, 9, 0xff, 0xd9, 7]);
+const pv = C.rawPreview(fakeRaw); assert.ok(pv && pv[0] === 0xff && pv[pv.length - 1] === 0xd9);
+console.log('Testy 1.4.0 OK');

@@ -9,3 +9,4 @@ pako (dekompresja w plikach TIFF) — MIT and Zlib Licenses — Copyright (C) 20
 gifenc (zapis GIF) — MIT License — Copyright (c) 2021 Matt DesLauriers — https://github.com/mattdesl/gifenc
 ONNX Runtime Web (usuwanie tła) — MIT License — Copyright (c) Microsoft Corporation — https://github.com/microsoft/onnxruntime
 U²-Net (model u2netp, usuwanie tła) — Apache License 2.0 — Copyright (c) Xuebin Qin — https://github.com/xuebinqin/U-2-Net
+PDF.js (odczyt PDF) — Apache License 2.0 — Copyright (c) Mozilla Foundation — https://github.com/mozilla/pdf.js

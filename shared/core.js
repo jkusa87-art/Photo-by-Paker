@@ -6,8 +6,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   /* Formaty, które przeglądarka (Chromium) potrafi wyświetlić */
-  const EXT = ['jpg', 'jpeg', 'jfif', 'pjpeg', 'png', 'apng', 'gif', 'webp', 'bmp', 'dib', 'ico', 'cur', 'avif', 'svg', 'heic', 'heif', 'hif', 'tif', 'tiff'];
-  const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', pjpeg: 'image/jpeg', png: 'image/png', apng: 'image/apng', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', dib: 'image/bmp', ico: 'image/x-icon', cur: 'image/x-icon', avif: 'image/avif', svg: 'image/svg+xml', heic: 'image/heic', heif: 'image/heif', hif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff' };
+  const EXT = ['jpg', 'jpeg', 'jfif', 'pjpeg', 'png', 'apng', 'gif', 'webp', 'bmp', 'dib', 'ico', 'cur', 'avif', 'svg', 'heic', 'heif', 'hif', 'tif', 'tiff', 'pdf', 'dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'orf', 'rw2', 'raf', 'pef', 'srw', 'x3f', '3fr', 'erf', 'kdc', 'mrw', 'iiq', 'rwl'];
+  const RAW = ['dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'orf', 'rw2', 'raf', 'pef', 'srw', 'x3f', '3fr', 'erf', 'kdc', 'mrw', 'iiq', 'rwl'];
+  const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', pjpeg: 'image/jpeg', png: 'image/png', apng: 'image/apng', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', dib: 'image/bmp', ico: 'image/x-icon', cur: 'image/x-icon', avif: 'image/avif', svg: 'image/svg+xml', heic: 'image/heic', heif: 'image/heif', hif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff', pdf: 'application/pdf' };
   const ext = (n) => { const m = /\.([a-z0-9]+)$/i.exec(String(n || '')); return m ? m[1].toLowerCase() : ''; };
   const isImage = (n) => EXT.indexOf(ext(n)) >= 0;
   const mimeOf = (n) => MIME[ext(n)] || 'application/octet-stream';
@@ -117,6 +118,35 @@
     }
     if (b.length > 4 && ((b[0] === 0x49 && b[1] === 0x49 && b[2] === 0x2a && b[3] === 0) || (b[0] === 0x4d && b[1] === 0x4d && b[2] === 0 && b[3] === 0x2a))) return 'tif';
     return '';
+  }
+
+  /* ---------- zdjęcia RAW z aparatu: największy wbudowany podgląd JPEG ---------- */
+  function rawPreview(b) {
+    let best = null, area = 0;
+    for (let i = 0; i < b.length - 4; i++) {
+      if (b[i] !== 0xff || b[i + 1] !== 0xd8 || b[i + 2] !== 0xff) continue;
+      let p = i + 2, w = 0, h = 0, sos = 0;
+      while (p + 4 < b.length) {
+        if (b[p] !== 0xff) break;
+        const m = b[p + 1]; if (m === 0xd8 || (m >= 0xd0 && m <= 0xd7) || m === 0x01) { p += 2; continue; }
+        const len = (b[p + 2] << 8) | b[p + 3];
+        if ((m >= 0xc0 && m <= 0xc3) || (m >= 0xc5 && m <= 0xc7) || (m >= 0xc9 && m <= 0xcb) || (m >= 0xcd && m <= 0xcf)) { h = (b[p + 5] << 8) | b[p + 6]; w = (b[p + 7] << 8) | b[p + 8]; }
+        if (m === 0xda) { sos = p + 2 + len; break; }
+        if (len < 2) break;
+        p += 2 + len;
+      }
+      if (!sos || !w || !h || (b[i + 3] === 0xc3)) continue;
+      if (w * h > area) {
+        let e = sos; while (e < b.length - 1 && !(b[e] === 0xff && b[e + 1] === 0xd9)) e++;
+        if (e < b.length - 1) { area = w * h; best = b.subarray(i, e + 2); }
+      }
+      i = sos;
+    }
+    return best;
+  }
+  /* Znaczniki TIFF (np. orientacja w plikach RAW opartych na TIFF) */
+  function tiffInfo(b) {
+    try { if (!((b[0] === 0x49 && b[1] === 0x49) || (b[0] === 0x4d && b[1] === 0x4d))) return null; const v = new DataView(b.buffer, b.byteOffset, b.byteLength); return tiff(v, 0); } catch (e) { return null; }
   }
 
   /* ---------- EXIF przy zapisie JPG: zachowanie daty i aparatu, usuwanie GPS ---------- */
@@ -455,8 +485,63 @@
   }
   /* Czerwone oczy w zaznaczeniu: obniża czerwień tam, gdzie wyraźnie dominuje */
   function redEye(d) { for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (r > 80 && r > 1.6 * ((g + b) / 2)) d[i] = (g + b) / 2; } }
+  /* Krzywa tonalna: punkty [[x,y],...] 0..255 -> LUT (monotoniczna interpolacja sześcienna) */
+  function curveLut(pts) {
+    const P = pts.slice().sort((a, b) => a[0] - b[0]), n = P.length, lut = new Uint8ClampedArray(256);
+    if (n < 2) { for (let i = 0; i < 256; i++) lut[i] = i; return lut; }
+    const dx = [], dy = [], m = [];
+    for (let i = 0; i < n - 1; i++) { dx.push(P[i + 1][0] - P[i][0] || 1e-6); dy.push(P[i + 1][1] - P[i][1]); m.push(dy[i] / dx[i]); }
+    const t = [m[0]]; for (let i = 1; i < n - 1; i++) t.push(m[i - 1] * m[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i])); t.push(m[n - 2]);
+    for (let x = 0; x < 256; x++) {
+      if (x <= P[0][0]) { lut[x] = P[0][1]; continue; } if (x >= P[n - 1][0]) { lut[x] = P[n - 1][1]; continue; }
+      let k = 0; while (P[k + 1][0] < x) k++;
+      const h = dx[k], u = (x - P[k][0]) / h, u2 = u * u, u3 = u2 * u;
+      lut[x] = (2 * u3 - 3 * u2 + 1) * P[k][1] + (u3 - 2 * u2 + u) * h * t[k] + (-2 * u3 + 3 * u2) * P[k + 1][1] + (u3 - u2) * h * t[k + 1];
+    }
+    return lut;
+  }
+  /* Poziomy: czarny, gamma, biały (wejście) -> LUT */
+  function levelsLut(lo, g, hi) { const l = new Uint8ClampedArray(256); for (let i = 0; i < 256; i++) { const x = Math.max(0, Math.min(1, (i - lo) / Math.max(1, hi - lo))); l[i] = 255 * Math.pow(x, 1 / (g || 1)); } return l; }
+  /* Balans bieli: temperatura i odcień (-100..100) jako mnożniki kanałów */
+  function wbGains(temp, tint) { const t = (temp || 0) / 100, g = (tint || 0) / 100; return [1 + 0.25 * t, 1 - 0.18 * g, 1 - 0.25 * t]; }
+  function applyLuts(d, L, R, G, B, gains) {
+    for (let i = 0; i < d.length; i += 4) {
+      let r = d[i], gg = d[i + 1], b = d[i + 2];
+      if (gains) { r = clamp(r * gains[0]); gg = clamp(gg * gains[1]); b = clamp(b * gains[2]); }
+      d[i] = L[R[r | 0]]; d[i + 1] = L[G[gg | 0]]; d[i + 2] = L[B[b | 0]];
+    }
+  }
+  /* Główne kolory zdjęcia (k-średnich) – [[r,g,b,udział],...] */
+  function palette(d, k) {
+    const px = []; for (let i = 0; i < d.length; i += 4 * 7) if (d[i + 3] > 128) px.push([d[i], d[i + 1], d[i + 2]]);
+    if (!px.length) return [];
+    let c = []; for (let i = 0; i < k; i++) c.push(px[Math.floor((i + 0.5) * px.length / k)].slice());
+    let asg = new Int32Array(px.length);
+    for (let it = 0; it < 12; it++) {
+      for (let j = 0; j < px.length; j++) { let bd = 1e9, bi = 0; for (let i = 0; i < k; i++) { const e = (px[j][0] - c[i][0]) ** 2 + (px[j][1] - c[i][1]) ** 2 + (px[j][2] - c[i][2]) ** 2; if (e < bd) { bd = e; bi = i; } } asg[j] = bi; }
+      const s = Array.from({ length: k }, () => [0, 0, 0, 0]); for (let j = 0; j < px.length; j++) { const a = s[asg[j]]; a[0] += px[j][0]; a[1] += px[j][1]; a[2] += px[j][2]; a[3]++; }
+      c = s.map((a, i) => (a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3]] : c[i]));
+    }
+    const cnt = new Array(k).fill(0); for (let j = 0; j < px.length; j++) cnt[asg[j]]++;
+    return c.map((x, i) => [Math.round(x[0]), Math.round(x[1]), Math.round(x[2]), cnt[i] / px.length]).filter((x) => x[3] > 0.005).sort((a, b) => b[3] - a[3]);
+  }
+  const hex = (r, g, b) => '#' + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase();
+  /* Odszumianie: filtr bilateralny (zachowuje krawędzie) */
+  function denoise(img, strength) {
+    const w = img.width, h = img.height, s = img.data, o = new Uint8ClampedArray(s.length), R = 2, sr = 8 + strength * 0.6, ss = 2 * sr * sr;
+    const sw = []; for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) sw.push(Math.exp(-(dx * dx + dy * dy) / 4.5));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4, r0 = s[p], g0 = s[p + 1], b0 = s[p + 2]; let r = 0, g = 0, b = 0, ws = 0, k = 0;
+      for (let dy = -R; dy <= R; dy++) { const yy = Math.min(h - 1, Math.max(0, y + dy)); for (let dx = -R; dx <= R; dx++, k++) {
+        const xx = Math.min(w - 1, Math.max(0, x + dx)), q = (yy * w + xx) * 4, dr = s[q] - r0, dg = s[q + 1] - g0, db = s[q + 2] - b0;
+        const wt = sw[k] * Math.exp(-(dr * dr + dg * dg + db * db) / ss); r += s[q] * wt; g += s[q + 1] * wt; b += s[q + 2] * wt; ws += wt; } }
+      o[p] = r / ws; o[p + 1] = g / ws; o[p + 2] = b / ws; o[p + 3] = s[p + 3];
+    }
+    s.set(o);
+  }
+
   /* Histogram jasności (256 wartości) */
   function histogram(d) { const h = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) h[(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0]++; return h; }
 
-  return { EXT, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
+  return { curveLut, levelsLut, wbGains, applyLuts, palette, hex, denoise, EXT, RAW, rawPreview, tiffInfo, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
 });

@@ -53,7 +53,7 @@ class MainActivity : Activity() {
         const val REQ_CHOOSER = 13
         const val REQ_PERM = 14
         val OK_SCHEME = Regex("^(https?|mailto):", RegexOption.IGNORE_CASE)
-        val IMG_EXT = Regex("\\.(jpe?g|jfif|png|apng|gif|webp|bmp|dib|ico|cur|avif|svg|heic|heif|hif|tiff?)$", RegexOption.IGNORE_CASE)
+        val IMG_EXT = Regex("\\.(jpe?g|jfif|png|apng|gif|webp|bmp|dib|ico|cur|avif|svg|heic|heif|hif|tiff?|pdf|dng|cr2|cr3|nef|nrw|arw|orf|rw2|raf|pef|srw)$", RegexOption.IGNORE_CASE)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -201,7 +201,7 @@ class MainActivity : Activity() {
                 while (c.moveToNext()) {
                     val name = c.getString(1) ?: continue
                     val mime = c.getString(2) ?: ""
-                    if (!mime.startsWith("image/") && !IMG_EXT.containsMatchIn(name)) continue
+                    if (!mime.startsWith("image/") && !IMG_EXT.containsMatchIn(name) || name.endsWith(".pdf", true)) continue
                     val u = DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
                     out.add(JSONObject().put("uri", u.toString()).put("name", name).put("size", c.getLong(3)).put("mtime", c.getLong(4)))
                 }
@@ -268,7 +268,8 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun pick(multi: Boolean, id: Int) = runOnUiThread {
             pickCb = id
-            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "application/pdf", "application/octet-stream"))
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multi).addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             try { startActivityForResult(i, REQ_PICK) } catch (e: ActivityNotFoundException) { cb(id, "null") }
         }
