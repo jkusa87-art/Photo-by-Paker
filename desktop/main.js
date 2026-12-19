@@ -8,7 +8,7 @@ const { execFile } = require('child_process');
 
 let win = null, curLang = '', closing = false, pendingOpen = null;
 const OK_URL = /^(https?:|mailto:)/i;
-const EXT = ['jpg', 'jpeg', 'jfif', 'pjpeg', 'png', 'apng', 'gif', 'webp', 'bmp', 'dib', 'ico', 'cur', 'avif', 'svg'];
+const EXT = ['jpg', 'jpeg', 'jfif', 'pjpeg', 'png', 'apng', 'gif', 'webp', 'bmp', 'dib', 'ico', 'cur', 'avif', 'svg', 'heic', 'heif', 'hif', 'tif', 'tiff'];
 const isImg = (p) => EXT.includes(path.extname(p).slice(1).toLowerCase());
 const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 

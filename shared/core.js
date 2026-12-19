@@ -6,8 +6,8 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   /* Formaty, które przeglądarka (Chromium) potrafi wyświetlić */
-  const EXT = ['jpg', 'jpeg', 'jfif', 'pjpeg', 'png', 'apng', 'gif', 'webp', 'bmp', 'dib', 'ico', 'cur', 'avif', 'svg'];
-  const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', pjpeg: 'image/jpeg', png: 'image/png', apng: 'image/apng', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', dib: 'image/bmp', ico: 'image/x-icon', cur: 'image/x-icon', avif: 'image/avif', svg: 'image/svg+xml' };
+  const EXT = ['jpg', 'jpeg', 'jfif', 'pjpeg', 'png', 'apng', 'gif', 'webp', 'bmp', 'dib', 'ico', 'cur', 'avif', 'svg', 'heic', 'heif', 'hif', 'tif', 'tiff'];
+  const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', pjpeg: 'image/jpeg', png: 'image/png', apng: 'image/apng', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', dib: 'image/bmp', ico: 'image/x-icon', cur: 'image/x-icon', avif: 'image/avif', svg: 'image/svg+xml', heic: 'image/heic', heif: 'image/heif', hif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff' };
   const ext = (n) => { const m = /\.([a-z0-9]+)$/i.exec(String(n || '')); return m ? m[1].toLowerCase() : ''; };
   const isImage = (n) => EXT.indexOf(ext(n)) >= 0;
   const mimeOf = (n) => MIME[ext(n)] || 'application/octet-stream';
@@ -107,6 +107,74 @@
     return out;
   }
   function exposure(s) { if (!(s > 0)) return ''; return s >= 1 ? (+s.toFixed(1)) + ' s' : '1/' + Math.round(1 / s) + ' s'; }
+
+  /* Rozpoznanie formatu po zawartości (HEIC z iPhone'a, TIFF), gdy rozszerzenie nie mówi wszystkiego */
+  function sniff(b) {
+    if (b.length > 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+      const brand = String.fromCharCode(b[8], b[9], b[10], b[11]);
+      if (/^(heic|heix|hevc|hevx|heim|heis|mif1|msf1|heif)$/.test(brand)) return 'heic';
+      if (/^avi[fs]$/.test(brand)) return 'avif';
+    }
+    if (b.length > 4 && ((b[0] === 0x49 && b[1] === 0x49 && b[2] === 0x2a && b[3] === 0) || (b[0] === 0x4d && b[1] === 0x4d && b[2] === 0 && b[3] === 0x2a))) return 'tif';
+    return '';
+  }
+
+  /* ---------- EXIF przy zapisie JPG: zachowanie daty i aparatu, usuwanie GPS ---------- */
+  /* Zwraca kopię segmentu APP1 (Exif) z oryginalnego JPEG albo null */
+  function exifSegment(buf) {
+    try {
+      const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      if (v.getUint16(0) !== 0xffd8) return null;
+      let p = 2;
+      while (p + 4 < v.byteLength) {
+        const m = v.getUint16(p), len = v.getUint16(p + 2);
+        if (m === 0xffe1 && v.getUint32(p + 4) === 0x45786966) return buf.slice(p, p + 2 + len);
+        if ((m & 0xff00) !== 0xff00 || m === 0xffda) break;
+        p += 2 + len;
+      }
+    } catch (e) { /* uszkodzony plik */ }
+    return null;
+  }
+  /* Poprawia kopię segmentu: orientacja = 1 (piksele są już obrócone), nowe wymiary, bez miniatury, opcjonalnie bez GPS */
+  function fixExif(seg, o) {
+    const s = seg.slice(), v = new DataView(s.buffer), t = 10;
+    if (v.getUint32(4) !== 0x45786966) return null;
+    const le = v.getUint16(t) === 0x4949;
+    const u16 = (x) => v.getUint16(t + x, le), u32 = (x) => v.getUint32(t + x, le);
+    const ifd = (off, fn) => { if (!off || t + off + 2 > s.length) return; const n = u16(off); for (let i = 0; i < n; i++) { const e = off + 2 + i * 12; if (t + e + 12 > s.length) return; fn(e, u16(e), u16(e + 2)); } };
+    const ifd0 = u32(4); let exifOff = 0, gpsOff = 0, gpsEntry = 0;
+    ifd(ifd0, (e, tag) => {
+      if (tag === 0x0112) v.setUint16(t + e + 8, 1, le);
+      if (tag === 0x8769) exifOff = u32(e + 8);
+      if (tag === 0x8825) { gpsOff = u32(e + 8); gpsEntry = e; }
+    });
+    const n0 = u16(ifd0), next = ifd0 + 2 + n0 * 12;
+    if (t + next + 4 <= s.length) v.setUint32(t + next, 0, le); // bez miniatury (IFD1)
+    ifd(exifOff, (e, tag, type) => {
+      if ((tag === 0xa002 || tag === 0xa003) && o.w && o.h) { const val = tag === 0xa002 ? o.w : o.h; if (type === 3) v.setUint16(t + e + 8, Math.min(65535, val), le); else v.setUint32(t + e + 8, val, le); }
+    });
+    if (o.noGps && gpsOff) {
+      const SZ = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+      ifd(gpsOff, (e, tag, type) => {
+        const len = (SZ[type] || 1) * u32(e + 4);
+        if (len > 4) { const at = u32(e + 8); for (let i = 0; i < len && t + at + i < s.length; i++) s[t + at + i] = 0; }
+      });
+      const n = u16(gpsOff);
+      for (let i = 0; i < n * 12 + 2 && t + gpsOff + i < s.length; i++) s[t + gpsOff + i] = 0;
+      v.setUint16(t + gpsEntry, 0xfffe, le); v.setUint32(t + gpsEntry + 8, 0, le);
+    }
+    return s;
+  }
+  /* Wstawia segment APP1 do JPEG zaraz po SOI/APP0 */
+  function insertExif(jpg, seg) {
+    if (!seg || jpg[0] !== 0xff || jpg[1] !== 0xd8) return jpg;
+    let p = 2;
+    if (jpg[2] === 0xff && jpg[3] === 0xe0) p = 4 + ((jpg[4] << 8) | jpg[5]);
+    const out = new Uint8Array(jpg.length + seg.length);
+    out.set(jpg.subarray(0, p)); out.set(seg, p); out.set(jpg.subarray(p), p + seg.length);
+    return out;
+  }
+  const hasGps = (seg) => { const e = seg ? exif(new Uint8Array([0xff, 0xd8, ...seg])) : null; return !!(e && e.lat != null); };
 
   /* ---------- zapis BMP (24-bit) ---------- */
   function bmp(w, h, rgba) {
@@ -241,5 +309,5 @@
   /* Histogram jasności (256 wartości) */
   function histogram(d) { const h = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) h[(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0]++; return h; }
 
-  return { EXT, MIME, ext, isImage, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
+  return { EXT, MIME, ext, isImage, sniff, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
 });

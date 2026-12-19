@@ -5,11 +5,14 @@
 ## Features
 
 - **Fast viewing**: a photo or a whole folder, next/previous with the arrow keys, thumbnails, zoom with the mouse wheel or pinch, pan, full screen, **slideshow**.
-- Formats: **JPG, PNG, GIF (animated too), WEBP, BMP, ICO, AVIF, SVG**.
+- Formats: **JPG, PNG, GIF (animated too), WEBP, BMP, ICO, AVIF, SVG, TIFF** and **iPhone photos (HEIC/HEIF)** — including HEIC to JPG conversion, one by one or in batch.
 - **Editing**: rotate (90°, 180°, any angle), flip, **crop** (free or 1:1, 4:3, 3:2, 16:9…), **resize** in pixels or percent, **colours and brightness** (brightness, contrast, saturation, gamma, hue, auto correction) with live preview.
 - **Effects**: greyscale, sepia, negative, sharpen, blur, emboss, edges, noise, vignette, pixelate (hide faces and plates), red-eye removal, **text** (e.g. a “©” signature) and **border**. Effects apply to the whole photo or to a selection (Shift + drag).
+- **Draw and annotate**: brush, highlighter, line, arrow, rectangle, ellipse and text.
+- **Social media crops**: 1:1 and 4:5 (Instagram), 1.91:1 (Facebook), 16:9 (YouTube), 9:16 (Stories, TikTok), 35×45 ID photo.
 - Multi-step **undo / redo**.
-- **Save** to JPG, PNG, WEBP, BMP and ICO with quality and file size preview.
+- **Save** to JPG, PNG, WEBP, BMP, TIFF and ICO with quality and file size preview, **shrink to a target size** (e.g. max 500 KB for e-mail).
+- **Privacy**: when saving JPG the date and camera can stay while the **GPS location is removed**.
 - **Batch conversion**: many photos at once — format, quality, size, greyscale, colour correction, sharpening, numbered file names.
 - **Photo info**: dimensions, size, **EXIF** data (camera, lens, exposure, aperture, ISO, focal length, date) and **GPS location** on a map, histogram.
 - Clipboard (copy/paste image), printing, set as wallpaper; on the computer also rename, delete to Recycle Bin and “Open with” in Explorer. On Android: save to Gallery (Pictures/Paker) and share.

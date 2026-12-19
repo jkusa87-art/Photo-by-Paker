@@ -53,7 +53,7 @@ class MainActivity : Activity() {
         const val REQ_CHOOSER = 13
         const val REQ_PERM = 14
         val OK_SCHEME = Regex("^(https?|mailto):", RegexOption.IGNORE_CASE)
-        val IMG_EXT = Regex("\\.(jpe?g|jfif|png|apng|gif|webp|bmp|dib|ico|cur|avif|svg)$", RegexOption.IGNORE_CASE)
+        val IMG_EXT = Regex("\\.(jpe?g|jfif|png|apng|gif|webp|bmp|dib|ico|cur|avif|svg|heic|heif|hif|tiff?)$", RegexOption.IGNORE_CASE)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -139,7 +139,7 @@ class MainActivity : Activity() {
         if (name.isEmpty()) name = u.lastPathSegment?.substringAfterLast('/') ?: "image.jpg"
         if (!IMG_EXT.containsMatchIn(name)) {
             val t = contentResolver.getType(u) ?: ""
-            name += when { t.contains("png") -> ".png"; t.contains("gif") -> ".gif"; t.contains("webp") -> ".webp"; t.contains("bmp") -> ".bmp"; else -> ".jpg" }
+            name += when { t.contains("png") -> ".png"; t.contains("gif") -> ".gif"; t.contains("webp") -> ".webp"; t.contains("bmp") -> ".bmp"; t.contains("heic") || t.contains("heif") -> ".heic"; t.contains("tif") -> ".tif"; else -> ".jpg" }
         }
         return JSONObject().put("uri", u.toString()).put("name", name).put("size", size)
     }

@@ -77,6 +77,11 @@ img.anim.big { width: 128px; height: 128px; }
 #cropbar .cs { color: var(--tx2); min-width: 90px; text-align: center; }
 #cropbar .btn { padding: 7px 12px; }
 
+#drawbar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 4px 6px; box-shadow: var(--shadow); max-width: calc(100% - 16px); overflow-x: auto; }
+#drawbar input[type=color] { width: 36px; height: 32px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; background: var(--card2); margin: 0 4px; flex: none; }
+#drawbar select { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; flex: none; }
+#drawbar .btn { padding: 7px 12px; margin-left: 4px; flex: none; }
+
 /* ---------- miniatury ---------- */
 #strip { display: flex; gap: 6px; padding: 6px 10px; overflow-x: auto; overflow-y: hidden; background: var(--bg2); border-top: 1px solid var(--line); flex: none; scrollbar-width: thin; }
 .th { flex: none; width: 92px; border: 2px solid transparent; background: none; border-radius: 10px; padding: 2px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }

@@ -5,12 +5,15 @@
 ## Co potrafi
 
 - **Szybki podgląd**: zdjęcie albo cały folder, następne/poprzednie strzałkami, miniatury na dole, powiększanie kółkiem myszy i szczypaniem, przesuwanie, pełny ekran, **pokaz slajdów**.
-- Formaty: **JPG, PNG, GIF (też animowane), WEBP, BMP, ICO, AVIF, SVG**.
+- Formaty: **JPG, PNG, GIF (też animowane), WEBP, BMP, ICO, AVIF, SVG, TIFF** oraz **zdjęcia z iPhone'a (HEIC/HEIF)** — także zamiana HEIC na JPG, pojedynczo i wsadowo.
 - **Edycja**: obracanie (90°, 180°, o dowolny kąt), odbicia, **kadrowanie** (dowolnie lub 1:1, 4:3, 3:2, 16:9…), **zmiana rozmiaru** w pikselach lub procentach, **kolory i jasność** (jasność, kontrast, nasycenie, gamma, odcień, automatyczna korekta) z podglądem na żywo.
 - **Efekty**: odcienie szarości, sepia, negatyw, wyostrzanie, rozmycie, płaskorzeźba, krawędzie, szum, winieta, pikselizacja (zamazanie twarzy i tablic), usuwanie czerwonych oczu, **tekst** (np. podpis „©”) i **ramka**. Efekty działają na całym zdjęciu albo w zaznaczeniu (Shift + przeciągnij).
+- **Rysowanie i opisy**: pędzel, zakreślacz, linia, strzałka, prostokąt, elipsa i tekst — do zrzutów ekranu i instrukcji.
+- **Kadr pod media społecznościowe**: 1:1 i 4:5 (Instagram), 1.91:1 (Facebook), 16:9 (YouTube), 9:16 (Stories, TikTok), zdjęcie do dowodu 35×45.
 - **Cofnij / ponów** wielu kroków.
-- **Zapis** do JPG, PNG, WEBP, BMP i ICO z wyborem jakości i podglądem rozmiaru pliku.
-- **Konwersja wsadowa**: wiele zdjęć naraz — format, jakość, rozmiar, szarość, korekta kolorów, wyostrzanie, nazwy plików z numerami.
+- **Zapis** do JPG, PNG, WEBP, BMP, TIFF i ICO z wyborem jakości i podglądem rozmiaru pliku, **zmniejszanie do zadanego rozmiaru** (np. maks. 500 KB do maila).
+- **Prywatność**: przy zapisie JPG data i aparat mogą zostać, a **lokalizacja GPS jest usuwana**.
+- **Konwersja wsadowa**: wiele zdjęć naraz — format, jakość, rozmiar, maks. rozmiar pliku, szarość, korekta kolorów, wyostrzanie, usuwanie GPS, nazwy plików z numerami; na komputerze także samo zmienianie nazw.
 - **Informacje o zdjęciu**: wymiary, rozmiar, dane **EXIF** (aparat, obiektyw, czas, przysłona, ISO, ogniskowa, data) i **miejsce GPS** na mapie, histogram.
 - Schowek (kopiuj/wklej obraz), drukowanie, ustawianie tapety, a na komputerze także zmiana nazwy, usuwanie do Kosza i „Otwórz za pomocą” w Eksploratorze. Na Androidzie zapis do Galerii (Obrazy/Paker) i udostępnianie.
 - **Skróty klawiszowe** jak w IrfanView (R/L obrót, C kadrowanie, Ctrl+R rozmiar, Shift+U korekta kolorów, Ctrl+G szarość, I informacje, W pokaz slajdów…).

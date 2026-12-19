@@ -46,7 +46,10 @@
         "image/bmp",
         "image/x-icon",
         "image/avif",
-        "image/svg+xml"
+        "image/svg+xml",
+        "image/heic",
+        "image/heif",
+        "image/tiff"
       ]
     },
     "mac": {
@@ -106,6 +109,26 @@
       {
         "ext": "svg",
         "name": "SVG image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "heic",
+        "name": "HEIC image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "heif",
+        "name": "HEIF image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "tif",
+        "name": "TIF image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "tiff",
+        "name": "TIFF image",
         "role": "Viewer"
       }
     ]

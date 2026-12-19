@@ -63,6 +63,10 @@
     wall: sv('<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4M6 14l4-4 3 3 2-2 3 3"/>'),
     thumbs: sv('<rect x="3" y="14" width="5" height="6" rx="1"/><rect x="9.5" y="14" width="5" height="6" rx="1"/><rect x="16" y="14" width="5" height="6" rx="1"/><rect x="3" y="4" width="18" height="8" rx="1"/>'),
     share: sv('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>'),
+    draw: sv('<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/><path d="M4 20c3 0 4-2 7-2"/>'),
+    pen: sv('<path d="M3 17c3-6 6 2 9-4s5 2 9-3"/>'), marker: sv('<path d="M9 15l-4 5h6l2-3"/><path d="M9 15l8-11 4 3-8 11z"/>'),
+    line: sv('<path d="M5 19L19 5"/>'), arrow: sv('<path d="M5 19L19 5M10 5h9v9"/>'), rect: sv('<rect x="4" y="6" width="16" height="12" rx="1"/>'),
+    ellipse: sv('<ellipse cx="12" cy="12" rx="9" ry="6.5"/>'), text: sv('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'),
     about: sv('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.5"/>'),
   };
 
@@ -77,6 +81,7 @@
   let zoom = 0; // 0 = dopasuj do okna
   let panX = 0, panY = 0;
   let cropMode = false, sel = null; // zaznaczenie w pikselach obrazu
+  let drawMode = false, shape = null; // rysowanie: bieżący kształt w pikselach obrazu
   let preview = null; // podgląd ustawień kolorów (płótno w rozmiarze ekranu)
   let thumbsOn = store.get('thumbs', true);
   let recent = store.get('recent', []);
@@ -85,7 +90,7 @@
   const decoded = new Map(); // wcześniej wczytane sąsiednie zdjęcia
 
   /* ====================== szkielet ====================== */
-  const OPT = ['bFolder', 'bSaveAs', 'bPrev', 'bNext', 'bZout', 'bZin', 'bFit', 'bOne', 'bRotL', 'bFlip', 'bResize', 'bRedo', 'bShow', 'bFull', 'bInfo', 'bBatch'];
+  const OPT = ['bDraw', 'bFolder', 'bSaveAs', 'bPrev', 'bNext', 'bZout', 'bZin', 'bFit', 'bOne', 'bRotL', 'bFlip', 'bResize', 'bRedo', 'bShow', 'bFull', 'bInfo', 'bBatch'];
   const tb = (id, ico, key) => `<button type="button" class="ic${OPT.includes(id) ? ' opt' : ''}" id="${id}" data-t="${esc(key)}">${ICO[ico]}</button>`;
   const narrow = () => window.matchMedia('(max-width: 700px)').matches;
   $('#app').innerHTML = `
@@ -95,7 +100,7 @@
       ${tb('bOpen', 'open', 'Otwórz')}${desktop || android || (web && window.showDirectoryPicker) ? tb('bFolder', 'folder', 'Otwórz folder') : ''}${tb('bSave', 'save', 'Zapisz')}${tb('bSaveAs', 'saveas', 'Zapisz jako')}
       <i class="sep"></i>${tb('bPrev', 'prev', 'Poprzednie zdjęcie')}${tb('bNext', 'next', 'Następne zdjęcie')}
       <i class="sep"></i>${tb('bZout', 'zout', 'Pomniejsz')}${tb('bZin', 'zin', 'Powiększ')}${tb('bFit', 'fit', 'Dopasuj do okna')}${tb('bOne', 'one', 'Rozmiar oryginalny')}
-      <i class="sep"></i>${tb('bRotL', 'rotl', 'Obróć w lewo')}${tb('bRotR', 'rotr', 'Obróć w prawo')}${tb('bFlip', 'fliph', 'Odbij w poziomie')}${tb('bCrop', 'crop', 'Kadruj')}${tb('bResize', 'resize', 'Zmień rozmiar')}${tb('bAdjust', 'adjust', 'Kolory i jasność')}${tb('bFx', 'fx', 'Efekty')}
+      <i class="sep"></i>${tb('bRotL', 'rotl', 'Obróć w lewo')}${tb('bRotR', 'rotr', 'Obróć w prawo')}${tb('bFlip', 'fliph', 'Odbij w poziomie')}${tb('bCrop', 'crop', 'Kadruj')}${tb('bResize', 'resize', 'Zmień rozmiar')}${tb('bAdjust', 'adjust', 'Kolory i jasność')}${tb('bFx', 'fx', 'Efekty')}${tb('bDraw', 'draw', 'Rysuj i opisz')}
       <i class="sep"></i>${tb('bUndo', 'undo', 'Cofnij')}${tb('bRedo', 'redo', 'Ponów')}
       <i class="sep"></i>${tb('bShow', 'play', 'Pokaz slajdów')}${tb('bFull', 'full', 'Pełny ekran')}${tb('bInfo', 'info', 'Informacje o zdjęciu')}${tb('bBatch', 'batch', 'Konwersja wsadowa')}${tb('bMore', 'more', 'Więcej')}
     </nav>
@@ -104,7 +109,7 @@
   <main id="stage">
     <canvas id="cv"></canvas><img id="anim" alt="" hidden>
     <div id="empty"></div>
-    <div id="cropbar" hidden></div>
+    <div id="cropbar" hidden></div><div id="drawbar" hidden></div>
     <div id="busy" hidden><i></i></div>
   </main>
   <div id="strip" hidden></div>
@@ -114,7 +119,7 @@
   <div id="toast" hidden></div>
   <div id="splash" hidden></div>
   <div id="show" hidden><img alt=""><div class="sbar"></div></div>
-  <input id="fileIn" type="file" accept="image/*,.jpg,.jpeg,.png,.gif,.webp,.bmp,.ico,.avif,.svg" multiple hidden>`;
+  <input id="fileIn" type="file" accept="image/*,.jpg,.jpeg,.png,.gif,.webp,.bmp,.ico,.avif,.svg,.heic,.heif,.tif,.tiff" multiple hidden>`;
   $('#appname').textContent = NAME;
   $('#about').title = T('O programie');
   document.querySelectorAll('#tools [data-t]').forEach((b) => { b.title = T(b.dataset.t); b.setAttribute('aria-label', b.title); });
@@ -156,7 +161,45 @@
     if (it.uri && A) { const r = await fetch(aUrl(it.uri)); if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }
     throw new Error('brak pliku');
   }
-  async function decode(blob, name) {
+  const libs = {};
+  function loadScript(src) {
+    if (!libs[src]) libs[src] = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => { delete libs[src]; rej(new Error(src)); }; document.head.appendChild(sc); });
+    return libs[src];
+  }
+  let heifMod = null;
+  async function decodeHeic(bytes) {
+    await loadScript('lib/libheif.js');
+    if (!heifMod) { let m = window.libheif; if (typeof m === 'function') m = await m(); heifMod = m; }
+    const imgs = new heifMod.HeifDecoder().decode(bytes);
+    if (!imgs || !imgs.length) throw new Error('heic');
+    const im = imgs[0], w = im.get_width(), h = im.get_height();
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'), d = x.createImageData(w, h);
+    await new Promise((res, rej) => im.display(d, (r) => (r ? res() : rej(new Error('heic')))));
+    x.putImageData(d, 0, 0);
+    try { imgs.forEach((i) => i.free && i.free()); } catch (e) { /* ignoruj */ }
+    return c;
+  }
+  async function decodeTiff(bytes) {
+    await loadScript('lib/pako_inflate.min.js').catch(() => {});
+    await loadScript('lib/UTIF.js');
+    const U = window.UTIF, buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const ifds = U.decode(buf);
+    const pg = ifds.find((f) => f.t256 && f.t257) || ifds[0];
+    U.decodeImage(buf, pg, ifds);
+    const rgba = U.toRGBA8(pg), w = pg.width, h = pg.height;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, w * h * 4), w, h), 0, 0);
+    return c;
+  }
+  async function decode(blob, name, bytes) {
+    if (!bytes) bytes = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
+    const kind = C.sniff(bytes) || ({ heic: 'heic', heif: 'heic', hif: 'heic', tif: 'tif', tiff: 'tif' }[C.ext(name)] || '');
+    if (kind === 'heic' || kind === 'tif') {
+      const all = bytes.length === blob.size ? bytes : new Uint8Array(await blob.arrayBuffer());
+      try { return await createImageBitmap(blob); } catch (e) { /* przeglądarka nie zna formatu – własny dekoder */ }
+      return kind === 'heic' ? decodeHeic(all) : decodeTiff(all);
+    }
     const type = blob.type || C.mimeOf(name);
     if (!/svg/.test(type)) { try { return await createImageBitmap(blob); } catch (e) { /* spróbuj przez <img> */ } }
     const url = URL.createObjectURL(type && blob.type !== type ? new Blob([blob], { type }) : blob);
@@ -195,7 +238,7 @@
     if (i === idx && !force) return;
     if (!(await confirmLeave())) return;
     const seq = ++loadSeq, it = list[i];
-    idx = i; dirty = false; hist = []; redo = []; sel = null; setCrop(false); zoom = 0; panX = panY = 0;
+    idx = i; dirty = false; hist = []; redo = []; sel = null; setCrop(false); drawMode = false; shape = null; renderDrawBar(); zoom = 0; panX = panY = 0;
     if (animUrl) { URL.revokeObjectURL(animUrl); animUrl = ''; }
     renderStatus(); markStrip();
     busy(true);
@@ -219,7 +262,7 @@
   async function loadItem(it) {
     const blob = await blobOf(it);
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const img = await decode(blob, it.name);
+    const img = await decode(blob, it.name, bytes);
     return { blob, bytes, img, meta: /jpe?g|jfif/i.test(C.ext(it.name) || blob.type) ? C.exif(bytes) : null, anim: isAnimated(bytes, it.name) };
   }
   let preTm = 0;
@@ -389,6 +432,7 @@
       animEl.hidden = true;
       ctx.drawImage(preview || work, v.x, v.y, v.w, v.h);
     }
+    if (shape) { ctx.save(); ctx.translate(v.x, v.y); ctx.scale(v.s, v.s); renderShape(ctx, shape); ctx.restore(); }
     if (sel && sel.w > 0 && sel.h > 0) {
       const x = v.x + sel.x * v.s, y = v.y + sel.y * v.s, w = sel.w * v.s, h = sel.h * v.s;
       ctx.fillStyle = 'rgba(0,0,0,.45)';
@@ -422,9 +466,9 @@
   }
   function updateButtons() {
     const has = !!work, many = list.length > 1;
-    const dis = { bSave: !has, bSaveAs: !has, bPrev: !many, bNext: !many, bZout: !has, bZin: !has, bFit: !has, bOne: !has, bRotL: !has, bRotR: !has, bFlip: !has, bCrop: !has, bResize: !has, bAdjust: !has, bFx: !has, bUndo: !hist.length, bRedo: !redo.length, bShow: !has, bFull: !has, bInfo: !has };
+    const dis = { bSave: !has, bSaveAs: !has, bPrev: !many, bNext: !many, bZout: !has, bZin: !has, bFit: !has, bOne: !has, bRotL: !has, bRotR: !has, bFlip: !has, bCrop: !has, bResize: !has, bAdjust: !has, bFx: !has, bDraw: !has, bUndo: !hist.length, bRedo: !redo.length, bShow: !has, bFull: !has, bInfo: !has };
     for (const k in dis) { const b = $('#' + k); if (b) b.disabled = dis[k]; }
-    $('#bCrop').classList.toggle('on', cropMode);
+    $('#bCrop').classList.toggle('on', cropMode); $('#bDraw').classList.toggle('on', drawMode);
   }
 
   /* ====================== powiększenie i przesuwanie ====================== */
@@ -468,11 +512,16 @@
     return -1;
   }
   stage.addEventListener('pointerdown', (e) => {
-    if (!work || e.target.closest('#cropbar,#empty')) return;
+    if (!work || e.target.closest('#cropbar,#drawbar,#empty')) return;
     stage.setPointerCapture(e.pointerId);
     const r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
     ptrs.set(e.pointerId, { x: px, y: py });
     if (ptrs.size === 2) { const [a, b] = Array.from(ptrs.values()); drag = { pinch: true, d: Math.hypot(a.x - b.x, a.y - b.y), s: scale(), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; return; }
+    if (drawMode && e.button === 0) {
+      const p = imgPt(px, py), t = store.get('dTool', 'pen');
+      shape = { t, c: store.get('dColor', '#ff3b30'), w: store.get('dWidth', 4) / scale(), pts: [p, p] };
+      drag = { draw: true }; draw(); return;
+    }
     const select = cropMode || e.button === 0 && e.shiftKey;
     if (select) {
       const h = cropMode ? hitHandle(px, py) : -1;
@@ -489,7 +538,14 @@
     if (!work) return;
     const r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
     if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: px, y: py });
+    if (!drag && drawMode) { stage.style.cursor = 'crosshair'; return; }
     if (!drag) { if (cropMode) { const h = hitHandle(px, py); stage.style.cursor = h < 0 ? 'crosshair' : h === 8 ? 'move' : ['nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize'][h]; } else stage.style.cursor = zoom && scale() > fitScale() ? 'grab' : ''; return; }
+    if (drag.draw && shape) {
+      const p = imgPt(px, py);
+      if (shape.t === 'pen' || shape.t === 'marker') shape.pts.push(p); else shape.pts[1] = p;
+      if (e.shiftKey && (shape.t === 'rect' || shape.t === 'ellipse')) { const a = shape.pts[0], d = Math.max(Math.abs(p.x - a.x), Math.abs(p.y - a.y)); shape.pts[1] = { x: a.x + Math.sign(p.x - a.x) * d, y: a.y + Math.sign(p.y - a.y) * d }; }
+      draw(); return;
+    }
     if (drag.pinch && ptrs.size === 2) {
       const [a, b] = Array.from(ptrs.values()); const d = Math.hypot(a.x - b.x, a.y - b.y);
       setZoom(drag.s * d / drag.d, drag.mx, drag.my); return;
@@ -535,6 +591,7 @@
     ptrs.delete(e.pointerId);
     if (!drag) return;
     if (drag.pinch) { if (ptrs.size === 0) drag = null; return; }
+    if (drag.draw) { drag = null; finishShape(); return; }
     if (drag.pan) {
       const sw = drag.swipe || 0;
       if (!(zoom && scale() > fitScale()) && Math.abs(sw) > 70 && Date.now() - drag.t < 700 && list.length > 1) show(idx + (sw < 0 ? 1 : -1));
@@ -679,9 +736,68 @@
     ]));
   }
 
+  /* ====================== rysowanie i opisy ====================== */
+  function renderShape(x, sh) {
+    const [a, b] = [sh.pts[0], sh.pts[sh.pts.length - 1]];
+    x.save(); x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = x.fillStyle = sh.c; x.lineWidth = sh.w;
+    if (sh.t === 'pen' || sh.t === 'marker') {
+      if (sh.t === 'marker') { x.globalAlpha = 0.38; x.lineWidth = sh.w * 4; x.lineCap = 'square'; x.globalCompositeOperation = 'multiply'; }
+      x.beginPath(); x.moveTo(sh.pts[0].x, sh.pts[0].y); for (const p of sh.pts) x.lineTo(p.x, p.y); x.stroke();
+    } else if (sh.t === 'line' || sh.t === 'arrow') {
+      x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke();
+      if (sh.t === 'arrow') {
+        const ang = Math.atan2(b.y - a.y, b.x - a.x), L = Math.max(sh.w * 5, 12);
+        x.beginPath(); x.moveTo(b.x, b.y); x.lineTo(b.x - L * Math.cos(ang - 0.45), b.y - L * Math.sin(ang - 0.45)); x.lineTo(b.x - L * Math.cos(ang + 0.45), b.y - L * Math.sin(ang + 0.45)); x.closePath(); x.fill();
+      }
+    } else if (sh.t === 'rect') { x.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y)); }
+    else if (sh.t === 'ellipse') { x.beginPath(); x.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2 || 0.5, Math.abs(b.y - a.y) / 2 || 0.5, 0, 0, Math.PI * 2); x.stroke(); }
+    else if (sh.t === 'text' && sh.txt) {
+      x.font = `600 ${sh.size}px "Segoe UI", system-ui, sans-serif`; x.textBaseline = 'top';
+      x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = sh.size / 8;
+      sh.txt.split('\n').forEach((ln, i) => x.fillText(ln, a.x, a.y + i * sh.size * 1.2));
+    }
+    x.restore();
+  }
+  function finishShape() {
+    const sh = shape; if (!sh || !work) return;
+    if (sh.t === 'text') { shape = null; draw(); return textAt(sh); }
+    const moved = sh.pts.some((p) => Math.abs(p.x - sh.pts[0].x) + Math.abs(p.y - sh.pts[0].y) > 1);
+    if (!moved && sh.t !== 'pen' && sh.t !== 'marker') { shape = null; draw(); return; }
+    const c = toCanvas(work); renderShape(c.getContext('2d'), sh); shape = null; commit(c, true);
+  }
+  function textAt(sh) {
+    const b = openDialog(T('Tekst'), `<label class="fld">${esc(T('Tekst'))}<input type="text" id="dt"></label>
+      <label class="fld">${esc(T('Rozmiar'))}<input type="number" id="ds" min="6" max="2000" value="${store.get('dSize', Math.max(14, Math.round(Math.min(work.width, work.height) / 25)))}"></label>
+      <div class="row end"><button type="button" class="btn" id="dok">${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="dno">${esc(T('Anuluj'))}</button></div>`);
+    const go = () => { const txt = $('#dt').value.trim(), size = +$('#ds').value || 24; closeDialog(); if (!txt) return; store.set('dSize', size); const c = toCanvas(work); renderShape(c.getContext('2d'), Object.assign({}, sh, { txt, size })); commit(c, true); };
+    $('#dok').onclick = go; $('#dno').onclick = closeDialog; b.querySelector('#dt').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    b.querySelector('#dt').focus();
+  }
+  function setDraw(on) {
+    drawMode = !!on && !!work; shape = null;
+    if (drawMode && cropMode) setCrop(false);
+    renderDrawBar(); updateButtons(); draw();
+  }
+  function renderDrawBar() {
+    const b = $('#drawbar');
+    if (!drawMode) { b.hidden = true; return; }
+    b.hidden = false;
+    const tools = [['pen', 'Pędzel'], ['marker', 'Zakreślacz'], ['line', 'Linia'], ['arrow', 'Strzałka'], ['rect', 'Prostokąt'], ['ellipse', 'Elipsa'], ['text', 'Tekst']];
+    const t = store.get('dTool', 'pen');
+    b.innerHTML = `${tools.map((x) => `<button type="button" class="ic${x[0] === t ? ' on' : ''}" data-t="${x[0]}" title="${esc(T(x[1]))}">${ICO[x[0]]}</button>`).join('')}
+      <input type="color" id="dc" value="${store.get('dColor', '#ff3b30')}" title="${esc(T('Kolor'))}">
+      <select id="dw" title="${esc(T('Grubość'))}">${[2, 4, 6, 10, 16, 24].map((w) => `<option value="${w}"${w === store.get('dWidth', 4) ? ' selected' : ''}>${w} px</option>`).join('')}</select>
+      <button type="button" class="btn" id="dDone">${esc(T('Gotowe'))}</button>`;
+    b.querySelectorAll('[data-t]').forEach((x) => { x.onclick = () => { store.set('dTool', x.dataset.t); renderDrawBar(); }; });
+    $('#dc').oninput = () => store.set('dColor', $('#dc').value);
+    $('#dw').onchange = () => store.set('dWidth', +$('#dw').value);
+    $('#dDone').onclick = () => setDraw(false);
+  }
+
   /* ====================== kadrowanie ====================== */
   function setCrop(on) {
     cropMode = !!on && !!work;
+    if (cropMode && drawMode) { drawMode = false; shape = null; renderDrawBar(); }
     if (cropMode && !sel && work) { const m = Math.round(Math.min(work.width, work.height) * 0.08); sel = { x: m, y: m, w: work.width - 2 * m, h: work.height - 2 * m }; }
     if (!cropMode) ratio = 0;
     renderCropBar(); updateButtons(); draw(); renderStatus();
@@ -690,7 +806,7 @@
     const b = $('#cropbar');
     if (!cropMode) { b.hidden = true; return; }
     b.hidden = false;
-    const R = [[0, T('Dowolnie')], [1, '1:1'], [4 / 3, '4:3'], [3 / 2, '3:2'], [16 / 9, '16:9'], [3 / 4, '3:4'], [2 / 3, '2:3'], [9 / 16, '9:16']];
+    const R = [[0, T('Dowolnie')], [1, '1:1 · Instagram'], [4 / 5, '4:5 · Instagram'], [1.91, '1.91:1 · Facebook'], [16 / 9, '16:9 · YouTube'], [9 / 16, '9:16 · Stories, TikTok'], [4 / 3, '4:3'], [3 / 2, '3:2'], [5 / 4, '5:4'], [21 / 9, '21:9'], [3 / 4, '3:4'], [2 / 3, '2:3'], [35 / 45, '35×45 · ' + T('zdjęcie do dowodu')]];
     b.innerHTML = `<select id="cr">${R.map((x) => `<option value="${x[0]}"${Math.abs(x[0] - ratio) < 1e-6 ? ' selected' : ''}>${esc(x[1])}</option>`).join('')}</select>
       <span class="cs">${sel ? `${num(sel.w)} × ${num(sel.h)}` : ''}</span>
       <button type="button" class="btn" id="crOk">${esc(T('Kadruj'))}</button><button type="button" class="btn off" id="crNo">${esc(T('Anuluj'))}</button>`;
@@ -805,9 +921,14 @@
   }
 
   /* ====================== zapis ====================== */
-  const FORMATS = [['jpg', 'JPG', 'image/jpeg'], ['png', 'PNG', 'image/png'], ['webp', 'WEBP', 'image/webp'], ['bmp', 'BMP', 'image/bmp'], ['ico', 'ICO', 'image/x-icon']];
+  const FORMATS = [['jpg', 'JPG', 'image/jpeg'], ['png', 'PNG', 'image/png'], ['webp', 'WEBP', 'image/webp'], ['bmp', 'BMP', 'image/bmp'], ['tif', 'TIFF', 'image/tiff'], ['ico', 'ICO', 'image/x-icon']];
   async function encode(src, fmt, q) {
     if (fmt === 'bmp') { const d = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height); return C.bmp(src.width, src.height, d.data); }
+    if (fmt === 'tif') {
+      await loadScript('lib/UTIF.js');
+      const d = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height);
+      return new Uint8Array(window.UTIF.encodeImage(d.data.buffer, src.width, src.height));
+    }
     if (fmt === 'ico') {
       const s = Math.min(256, Math.max(src.width, src.height)), c = thumbCanvas(src, s);
       const sq = blank(s, s); sq.getContext('2d').drawImage(c, (s - c.width) / 2, (s - c.height) / 2);
@@ -820,7 +941,31 @@
     if (!blob) throw new Error('encode');
     return new Uint8Array(await blob.arrayBuffer());
   }
-  const fmtOf = (name) => { const e = C.ext(name); return e === 'jpeg' || e === 'jfif' ? 'jpg' : FORMATS.some((f) => f[0] === e) ? e : ''; };
+  /* Zapis z opcjami: maks. rozmiar pliku (JPG/WEBP – jakość, a w razie potrzeby wymiary) i dane EXIF (JPG) */
+  async function encodeOut(src, fmt, q, o) {
+    o = o || {};
+    let data = await encode(src, fmt, q);
+    const lim = (+o.maxKB || 0) * 1024;
+    if (lim && (fmt === 'jpg' || fmt === 'webp') && data.length > lim) {
+      let s = src;
+      for (let round = 0; round < 10; round++) {
+        let lo = 0.05, hi = Math.min(q, 0.95), best = null;
+        for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; const d = await encode(s, fmt, m); if (d.length <= lim) { best = d; lo = m; } else hi = m; }
+        if (!best) { const d = await encode(s, fmt, 0.05); if (d.length <= lim) best = d; }
+        if (best) { data = best; break; }
+        s = resample(s, Math.max(1, Math.round(s.width * 0.8)), Math.max(1, Math.round(s.height * 0.8)));
+        data = await encode(s, fmt, 0.05);
+      }
+    }
+    if (fmt === 'jpg' && o.exif) {
+      const seg = C.fixExif(o.exif, { w: src.width, h: src.height, noGps: !!o.noGps });
+      if (seg) data = C.insertExif(data, seg);
+    }
+    return data;
+  }
+  const srcExif = () => (srcBytes && meta ? C.exifSegment(srcBytes) : null);
+  const exifOpts = () => ({ exif: store.get('keepExif', true) ? srcExif() : null, noGps: store.get('noGps', true) });
+  const fmtOf = (name) => { const e = C.ext(name); return e === 'jpeg' || e === 'jfif' ? 'jpg' : e === 'tiff' ? 'tif' : FORMATS.some((f) => f[0] === e) ? e : ''; };
   async function save(asNew) {
     const it = cur(); if (!work || !it) return false;
     const f = fmtOf(it.name);
@@ -828,7 +973,7 @@
       if (!dirty) { toast(T('Brak zmian do zapisania.')); return true; }
       const q = store.get('q', 90) / 100;
       try {
-        busy(true); const data = await encode(work, f, q);
+        busy(true); const data = await encodeOut(work, f, q, exifOpts());
         if (it.path) await D.write(it.path, data);
         else { const w = await it.handle.createWritable(); await w.write(data); await w.close(); }
         it.size = data.length; dirty = false; clean = work; it.blob = null; decoded.delete(it); thumbCache.delete(it);
@@ -842,24 +987,29 @@
   function saveAsDlg() {
     return new Promise((resolve) => {
       const it = cur(); const f0 = store.get('fmt', '') || fmtOf(it.name) || 'jpg';
+      const ex = srcExif(), gps = C.hasGps(ex);
       const b = openDialog(T('Zapisz jako'), `<label class="fld">${esc(T('Nazwa pliku'))}<input type="text" id="sn" value="${esc(C.stem(it.name))}"></label>
         <label class="fld">${esc(T('Format'))}<select id="sf">${FORMATS.map((f) => `<option value="${f[0]}"${f[0] === f0 ? ' selected' : ''}>${f[1]}</option>`).join('')}</select></label>
         <label class="sl" id="sql"><span>${esc(T('Jakość'))}</span><input type="range" id="sq" min="10" max="100" value="${store.get('q', 90)}"><output id="sqo"></output></label>
+        <label class="fld" id="skl">${esc(T('Maks. rozmiar pliku (KB, puste = bez limitu)'))}<input type="number" id="sk" min="10" step="10" value="${store.get('maxKB', '') || ''}" placeholder="${esc(T('bez limitu'))}"></label>
+        <label class="chk" id="sel"${ex ? '' : ' hidden'}><input type="checkbox" id="se"${store.get('keepExif', true) ? ' checked' : ''}> ${esc(T('Zachowaj dane zdjęcia (data, aparat)'))}</label>
+        <label class="chk" id="sgl"${gps ? '' : ' hidden'}><input type="checkbox" id="sg"${store.get('noGps', true) ? ' checked' : ''}> ${esc(T('Usuń lokalizację (GPS)'))}</label>
         <p class="hint" id="ssz"></p>
         <div class="row end"><button type="button" class="btn" id="sok">${esc(T('Zapisz'))}</button><button type="button" class="btn off" id="sno">${esc(T('Anuluj'))}</button></div>`);
       let done = false, tm = 0;
       const fin = (v) => { if (!done) { done = true; resolve(v); } };
       dlgClose = () => fin(false);
-      const est = () => { clearTimeout(tm); tm = setTimeout(async () => { try { const d = await encode(work, $('#sf').value, +$('#sq').value / 100); if ($('#ssz')) $('#ssz').textContent = T('Rozmiar pliku: około {s}', { s: C.fmtSize(d.length) }); } catch (e) { /* ignoruj */ } }, 250); };
-      const upd = () => { const f = $('#sf').value; $('#sql').hidden = !(f === 'jpg' || f === 'webp'); $('#sqo').textContent = $('#sq').value; est(); };
-      $('#sf').onchange = upd; $('#sq').oninput = upd;
+      const opts = () => ({ maxKB: +$('#sk').value || 0, exif: ex && $('#se').checked ? ex : null, noGps: $('#sg').checked });
+      const est = () => { clearTimeout(tm); tm = setTimeout(async () => { try { const d = await encodeOut(work, $('#sf').value, +$('#sq').value / 100, opts()); if ($('#ssz')) $('#ssz').textContent = T('Rozmiar pliku: około {s}', { s: C.fmtSize(d.length) }); } catch (e) { /* ignoruj */ } }, 300); };
+      const upd = () => { const f = $('#sf').value, lossy = f === 'jpg' || f === 'webp'; $('#sql').hidden = !lossy; $('#skl').hidden = !lossy; $('#sel').hidden = !(ex && f === 'jpg'); $('#sgl').hidden = !(gps && f === 'jpg' && $('#se').checked); $('#sqo').textContent = $('#sq').value; est(); };
+      $('#sf').onchange = upd; $('#sq').oninput = upd; $('#sk').oninput = upd; $('#se').onchange = upd; $('#sg').onchange = upd;
       $('#sno').onclick = closeDialog;
       $('#sok').onclick = async () => {
-        const fmt = $('#sf').value, q = +$('#sq').value, name = (($('#sn').value || '').trim().replace(/[\\/:*?"<>|]+/g, '_') || 'zdjecie') + '.' + fmt;
-        store.set('fmt', fmt); store.set('q', q);
+        const fmt = $('#sf').value, q = +$('#sq').value, o = opts(), name = (($('#sn').value || '').trim().replace(/[\\/:*?"<>|]+/g, '_') || 'zdjecie') + '.' + fmt;
+        store.set('fmt', fmt); store.set('q', q); store.set('maxKB', o.maxKB || ''); if (ex) { store.set('keepExif', $('#se').checked); if (gps) store.set('noGps', $('#sg').checked); }
         done = true; closeDialog();
         busy(true);
-        try { const data = await encode(work, fmt, q / 100); resolve(await writeOut(name, fmt, data, true)); }
+        try { const data = await encodeOut(work, fmt, q / 100, o); resolve(await writeOut(name, fmt, data, true)); }
         catch (e) { toast(T('Nie udało się zapisać pliku.')); resolve(false); }
         finally { busy(false); }
       };
@@ -1084,6 +1234,19 @@
   document.addEventListener('fullscreenchange', () => { document.documentElement.classList.toggle('fs', !!document.fullscreenElement && $('#show').hidden); setTimeout(draw, 50); });
 
   /* ====================== konwersja wsadowa ====================== */
+  /* Wsadowo: tylko nowe nazwy (komputer), rozszerzenie zostaje */
+  async function renameAll(files, pat) {
+    let ok = 0, bad = 0;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i]; if (!f.path) { bad++; continue; }
+      const n = C.pattern(pat, f.name, i + 1) + '.' + C.ext(f.name);
+      if (n === f.name) { ok++; continue; }
+      const p = await D.rename(f.path, n);
+      if (p) { ok++; const li = list.find((x) => x.path === f.path); if (li) { li.path = p; li.name = C.baseName(p); } } else bad++;
+    }
+    if ($('#bpt')) { $('#bp').hidden = false; $('#bpr').value = 1; $('#bpt').textContent = T('Gotowe: {a}, błędy: {b}', { a: num(ok), b: num(bad) }); }
+    renderStrip(); renderStatus();
+  }
   function batchDlg() {
     let files = list.slice();
     const b = openDialog(T('Konwersja wsadowa'), `
@@ -1095,6 +1258,10 @@
       <label class="chk"><input type="checkbox" id="bg"> ${esc(T('Odcienie szarości'))}</label>
       <label class="chk"><input type="checkbox" id="ba"> ${esc(T('Automatyczna korekta kolorów'))}</label>
       <label class="chk"><input type="checkbox" id="bs"> ${esc(T('Wyostrz'))}</label>
+      <label class="fld" id="bkl">${esc(T('Maks. rozmiar pliku (KB, puste = bez limitu)'))}<input type="number" id="bk" min="10" step="10" placeholder="${esc(T('bez limitu'))}"></label>
+      <label class="chk"><input type="checkbox" id="be"${store.get('keepExif', true) ? ' checked' : ''}> ${esc(T('Zachowaj dane zdjęcia (data, aparat)'))}</label>
+      <label class="chk"><input type="checkbox" id="bgps"${store.get('noGps', true) ? ' checked' : ''}> ${esc(T('Usuń lokalizację (GPS)'))}</label>
+      ${desktop ? `<label class="chk"><input type="checkbox" id="bro"> ${esc(T('Tylko zmień nazwy plików (bez konwersji)'))}</label>` : ''}
       <label class="fld">${esc(T('Nazwy plików'))}<input type="text" id="bn" value="{name}"></label>
       <p class="hint">${esc(T('{name} – nazwa oryginału, {nnn} – kolejny numer (001, 002…)'))}</p>
       <div id="bp" hidden><progress id="bpr" max="1" value="0"></progress><span id="bpt"></span></div>
@@ -1115,8 +1282,9 @@
     dlgClose = () => { cancel = true; };
     $('#bno').onclick = () => { if (running) cancel = true; else closeDialog(); };
     $('#bok').onclick = async () => {
-      const o = { fmt: $('#bf').value, q: (+$('#bq').value || 90) / 100, rs: $('#br').value, rv: +$('#brv').value, gray: $('#bg').checked, auto: $('#ba').checked, sharp: $('#bs').checked, pat: $('#bn').value || '{name}' };
+      const o = { fmt: $('#bf').value, q: (+$('#bq').value || 90) / 100, rs: $('#br').value, rv: +$('#brv').value, gray: $('#bg').checked, auto: $('#ba').checked, sharp: $('#bs').checked, pat: $('#bn').value || '{name}', maxKB: +$('#bk').value || 0, keep: $('#be').checked, noGps: $('#bgps').checked, ro: !!($('#bro') && $('#bro').checked) };
       let outDir = null, dirH = null; const zipFiles = [];
+      if (o.ro) return renameAll(files, o.pat);
       if (desktop) { outDir = await D.pickFolder(); if (!outDir) return; }
       else if (web && window.showDirectoryPicker) { try { dirH = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; } }
       running = true; cancel = false; $('#bok').disabled = true; $('#bp').hidden = false; $('#bno').textContent = T('Anuluj');
@@ -1124,11 +1292,11 @@
       for (let i = 0; i < files.length && !cancel; i++) {
         $('#bpr').value = i / files.length; $('#bpt').textContent = `${i + 1} / ${files.length}: ${files[i].name}`;
         try {
-          const blob = await blobOf(files[i]); let c = toCanvas(await decode(blob, files[i].name));
+          const blob = await blobOf(files[i]); const raw = new Uint8Array(await blob.arrayBuffer()); let c = toCanvas(await decode(blob, files[i].name, raw));
           if (o.rs) { const s = C.fit(c.width, c.height, o.rs === 'pct' ? { mode: 'pct', pct: o.rv } : { mode: 'max', max: o.rv }); if (s.w !== c.width) c = resample(c, s.w, s.h); }
           if (o.gray || o.auto || o.sharp) c = pixels((d) => { if (o.auto) C.autoLevels(d.data); if (o.gray) C.gray(d.data); if (o.sharp) C.convolve(d, C.KERNEL.sharpen); }, c);
           const fmt = o.fmt || fmtOf(files[i].name) || 'jpg';
-          const data = await encode(c, fmt, o.q);
+          const data = await encodeOut(c, fmt, o.q, { maxKB: o.maxKB, exif: o.keep ? C.exifSegment(raw) : null, noGps: o.noGps });
           let name = C.pattern(o.pat, files[i].name, i + 1) + '.' + fmt;
           for (let k = 2; used.has(name.toLowerCase()); k++) name = C.pattern(o.pat, files[i].name, i + 1) + ' (' + k + ').' + fmt;
           used.add(name.toLowerCase());
@@ -1154,7 +1322,7 @@
   const KEYS = [
     ['→ / PgDn / Spacja', 'Następne zdjęcie'], ['← / PgUp / Backspace', 'Poprzednie zdjęcie'], ['Home / End', 'Pierwsze / ostatnie zdjęcie'],
     ['+ / −', 'Powiększ / pomniejsz'], ['0 / F', 'Dopasuj do okna'], ['1', 'Rozmiar oryginalny'],
-    ['R / L', 'Obróć w prawo / w lewo'], ['H / V', 'Odbij w poziomie / w pionie'], ['C', 'Kadruj'], ['Shift + ' + T('przeciągnij'), 'Zaznacz obszar'],
+    ['R / L', 'Obróć w prawo / w lewo'], ['H / V', 'Odbij w poziomie / w pionie'], ['C', 'Kadruj'], ['D', 'Rysuj i opisz'], ['Shift + ' + T('przeciągnij'), 'Zaznacz obszar'],
     ['Ctrl+R', 'Zmień rozmiar'], ['Shift+C', 'Kolory i jasność'], ['Ctrl+G', 'Odcienie szarości'], ['Shift+U', 'Automatyczna korekta kolorów'], ['Shift+S', 'Wyostrz'],
     ['Ctrl+Z / Ctrl+Y', 'Cofnij / ponów'], ['Ctrl+S', 'Zapisz'], ['Ctrl+Shift+S', 'Zapisz jako'], ['Ctrl+O', 'Otwórz'],
     ['Ctrl+C / Ctrl+V', 'Kopiuj / wklej'], ['Ctrl+P', 'Drukuj'], ['I', 'Informacje o zdjęciu'], ['W', 'Pokaz slajdów'], ['Enter / F11', 'Pełny ekran'], ['T', 'Miniatury'], ['B', 'Konwersja wsadowa'], ['Del', 'Usuń plik (do Kosza)'], ['F2', 'Zmień nazwę pliku'],
@@ -1177,7 +1345,7 @@
   on('bPrev', () => show(idx - 1)); on('bNext', () => show(idx + 1));
   on('bZin', () => zoomStep(1)); on('bZout', () => zoomStep(-1)); on('bFit', () => setZoom(0)); on('bOne', () => setZoom(1));
   on('bRotL', () => rotate(-90)); on('bRotR', () => rotate(90)); on('bFlip', () => flip(true)); on('bCrop', () => setCrop(!cropMode));
-  on('bResize', resizeDlg); on('bAdjust', adjustDlg); on('bFx', fxMenu); on('bUndo', undo); on('bRedo', redoIt);
+  on('bDraw', () => setDraw(!drawMode)); on('bResize', resizeDlg); on('bAdjust', adjustDlg); on('bFx', fxMenu); on('bUndo', undo); on('bRedo', redoIt);
   on('bShow', slideshow); on('bFull', toggleFull); on('bInfo', infoDlg); on('bBatch', batchDlg); on('bMore', moreMenu);
 
   document.addEventListener('keydown', (e) => {
@@ -1194,10 +1362,10 @@
         ArrowLeft: () => show(idx - 1), PageUp: () => show(idx - 1), Backspace: () => show(idx - 1),
         Home: () => show(0), End: () => show(list.length - 1),
         '+': () => zoomStep(1), '=': () => zoomStep(1), '-': () => zoomStep(-1), '0': () => setZoom(0), f: () => setZoom(0), '1': () => setZoom(1),
-        r: () => rotate(90), l: () => rotate(-90), h: () => flip(true), v: () => flip(false), c: () => setCrop(!cropMode),
+        d: () => setDraw(!drawMode), r: () => rotate(90), l: () => rotate(-90), h: () => flip(true), v: () => flip(false), c: () => setCrop(!cropMode),
         i: infoDlg, w: slideshow, t: () => { thumbsOn = !thumbsOn; store.set('thumbs', thumbsOn); renderStrip(); }, b: batchDlg,
         Enter: () => (cropMode ? cropTo(sel) : toggleFull()), F11: toggleFull, F1: keysDlg, F2: renameFile, Delete: deleteFile,
-        Escape: () => { if (cropMode) setCrop(false); else if (sel) { sel = null; draw(); renderStatus(); } },
+        Escape: () => { if (drawMode) setDraw(false); else if (cropMode) setCrop(false); else if (sel) { sel = null; draw(); renderStatus(); } },
       }[k.length === 1 ? k.toLowerCase() : k];
     })();
     if (act) { e.preventDefault(); act(); }

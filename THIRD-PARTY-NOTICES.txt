@@ -3,3 +3,6 @@ Przeglądarka i Edytor Zdjęć by Paker – biblioteki obce / third-party compon
 Electron — MIT License — Copyright (c) Electron contributors; Copyright (c) 2013-2020 GitHub Inc. — https://www.electronjs.org/
 Chromium — BSD-style licenses — https://www.chromium.org/
 AndroidX (core, webkit, print) — Apache License 2.0 — https://developer.android.com/jetpack/androidx
+libheif (libheif-js 1.23.7, odczyt zdjęć HEIC/HEIF z iPhone'a) — GNU LGPL v3 — Copyright (c) struktur AG; build: Kiril Vatev — https://github.com/strukturag/libheif, https://github.com/catdad-experiments/libheif-js (plik lib/libheif.js, niezmieniony; można go podmienić na własną wersję)
+UTIF.js (odczyt i zapis TIFF) — MIT License — Copyright (c) 2017 Photopea — https://github.com/photopea/UTIF.js
+pako (dekompresja w plikach TIFF) — MIT and Zlib Licenses — Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn — https://github.com/nodeca/pako

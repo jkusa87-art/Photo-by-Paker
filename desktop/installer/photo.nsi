@@ -298,6 +298,10 @@ Section "Program" SecMain
   !insertmacro PHOTO_EXT ico
   !insertmacro PHOTO_EXT avif
   !insertmacro PHOTO_EXT svg
+  !insertmacro PHOTO_EXT heic
+  !insertmacro PHOTO_EXT heif
+  !insertmacro PHOTO_EXT tif
+  !insertmacro PHOTO_EXT tiff
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "$(APPTITLE)"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\${EXE},0"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
@@ -356,6 +360,10 @@ Section "Uninstall"
   !insertmacro UNPHOTO_EXT ico
   !insertmacro UNPHOTO_EXT avif
   !insertmacro UNPHOTO_EXT svg
+  !insertmacro UNPHOTO_EXT heic
+  !insertmacro UNPHOTO_EXT heif
+  !insertmacro UNPHOTO_EXT tif
+  !insertmacro UNPHOTO_EXT tiff
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "io.github.jkusa87art.photo"
   Delete "$SMPROGRAMS\Photo Viewer & Editor by Paker.lnk"
   Delete "$SMPROGRAMS\Przeglądarka i Edytor Zdjęć by Paker.lnk"
