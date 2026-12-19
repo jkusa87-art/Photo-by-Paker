@@ -176,6 +176,155 @@
   }
   const hasGps = (seg) => { const e = seg ? exif(new Uint8Array([0xff, 0xd8, ...seg])) : null; return !!(e && e.lat != null); };
 
+
+  /* ---------- PDF ze zdjęć (JPEG wstawiane bez przekodowania: DCTDecode) ---------- */
+  /* pages: [{ jpg: Uint8Array, w, h }], o: { page: 'a4'|'letter'|'fit', margin (mm), landscape: 'auto'|true|false } */
+  function pdf(pages, o) {
+    o = o || {};
+    const mm = 72 / 25.4, SIZE = { a4: [210, 297], letter: [215.9, 279.4], a5: [148, 210] };
+    const enc = new TextEncoder(), parts = [], offs = [];
+    let len = 0;
+    const put = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    put('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+    const n = pages.length, objs = 2 + n * 3;
+    const obj = (i, body, stream) => { offs[i] = len; put(i + ' 0 obj\n' + body); if (stream) { put('\nstream\n'); put(stream); put('\nendstream'); } put('\nendobj\n'); };
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Count ' + n + ' /Kids [' + pages.map((p, i) => (3 + i * 3) + ' 0 R').join(' ') + '] >>');
+    pages.forEach((p, i) => {
+      const id = 3 + i * 3;
+      let W, H, m = (o.margin || 0) * mm;
+      if (o.page === 'fit' || !SIZE[o.page]) { W = p.w * 0.75 + 2 * m; H = p.h * 0.75 + 2 * m; }
+      else {
+        let [a, b] = SIZE[o.page]; a *= mm; b *= mm;
+        const land = o.landscape === 'auto' || o.landscape == null ? p.w > p.h : !!o.landscape;
+        W = land ? b : a; H = land ? a : b;
+      }
+      const k = Math.min((W - 2 * m) / p.w, (H - 2 * m) / p.h), dw = p.w * k, dh = p.h * k, dx = (W - dw) / 2, dy = (H - dh) / 2;
+      const f = (x) => x.toFixed(2);
+      const content = 'q ' + f(dw) + ' 0 0 ' + f(dh) + ' ' + f(dx) + ' ' + f(dy) + ' cm /Im0 Do Q';
+      obj(id, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + f(W) + ' ' + f(H) + '] /Resources << /XObject << /Im0 ' + (id + 2) + ' 0 R >> >> /Contents ' + (id + 1) + ' 0 R >>');
+      obj(id + 1, '<< /Length ' + content.length + ' >>', enc.encode(content));
+      obj(id + 2, '<< /Type /XObject /Subtype /Image /Width ' + p.w + ' /Height ' + p.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.jpg.length + ' >>', p.jpg);
+    });
+    const xref = len;
+    let x = 'xref\n0 ' + (objs + 1) + '\n0000000000 65535 f \n';
+    for (let i = 1; i <= objs; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+    put(x + 'trailer\n<< /Size ' + (objs + 1) + ' /Root 1 0 R /Info << /Producer (Paker) >> >>\nstartxref\n' + xref + '\n%%EOF\n');
+    const out = new Uint8Array(len); let p = 0; for (const b of parts) { out.set(b, p); p += b.length; }
+    return out;
+  }
+
+  /* ---------- podobieństwo zdjęć: dHash 64-bit z miniatury 9x8 w odcieniach szarości ---------- */
+  function dhash(gray9x8) { let h = 0n; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { h <<= 1n; if (gray9x8[y * 9 + x] > gray9x8[y * 9 + x + 1]) h |= 1n; } return h; }
+  function hamming(a, b) { let x = a ^ b, n = 0; while (x) { n += Number(x & 1n); x >>= 1n; } return n; }
+  /* Grupy podobnych: items [{hash}] -> tablica grup indeksów (tylko grupy > 1) */
+  function groups(hashes, maxDist, colors, maxColor) {
+    const n = hashes.length, par = Array.from({ length: n }, (_, i) => i);
+    const f = (i) => (par[i] === i ? i : (par[i] = f(par[i])));
+    const near = (i, j) => !colors || !colors[i] || !colors[j] || Math.abs(colors[i][0] - colors[j][0]) + Math.abs(colors[i][1] - colors[j][1]) + Math.abs(colors[i][2] - colors[j][2]) <= (maxColor || 36);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (hashes[i] != null && hashes[j] != null && hamming(hashes[i], hashes[j]) <= maxDist && near(i, j)) par[f(i)] = f(j);
+    const m = new Map(); for (let i = 0; i < n; i++) { const r = f(i); if (!m.has(r)) m.set(r, []); m.get(r).push(i); }
+    return Array.from(m.values()).filter((g) => g.length > 1);
+  }
+
+  /* ---------- gumka do obiektów: wypełnianie zaznaczonego obszaru od brzegów do środka ---------- */
+  /* img: ImageData (fragment), mask: Uint8Array (1 = do usunięcia) */
+  function inpaint(img, mask) {
+    const w = img.width, h = img.height, d = img.data, known = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) known[i] = mask[i] ? 0 : 1;
+    let todo = []; for (let i = 0; i < w * h; i++) if (!known[i]) todo.push(i);
+    const R = 2;
+    for (let pass = 0; todo.length && pass < 4000; pass++) {
+      const fill = [], rest = [];
+      for (const i of todo) {
+        const x = i % w, y = (i / w) | 0; let r = 0, g = 0, b = 0, ws = 0;
+        for (let dy = -R; dy <= R; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -R; dx <= R; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; const j = yy * w + xx; if (!known[j]) continue; const wt = 1 / (dx * dx + dy * dy); r += d[j * 4] * wt; g += d[j * 4 + 1] * wt; b += d[j * 4 + 2] * wt; ws += wt; } }
+        if (ws > 0) fill.push([i, r / ws, g / ws, b / ws]); else rest.push(i);
+      }
+      if (!fill.length) break;
+      for (const [i, r, g, b] of fill) { d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b; d[i * 4 + 3] = 255; known[i] = 1; }
+      todo = rest;
+    }
+    /* lekki szum, żeby łata nie była gładka jak plastik */
+    for (let i = 0; i < w * h; i++) if (mask[i]) { const n = (Math.random() - 0.5) * 6; d[i * 4] = clamp(d[i * 4] + n); d[i * 4 + 1] = clamp(d[i * 4 + 1] + n); d[i * 4 + 2] = clamp(d[i * 4 + 2] + n); }
+  }
+
+  /* ---------- perspektywa: macierz przekształcenia czworokąta w prostokąt ---------- */
+  function homography(src, dst) {
+    /* src, dst: [[x,y]x4]; zwraca H (3x3, h33 = 1) takie, że dst ~ H * src */
+    const A = [], B = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = src[i], [u, v] = dst[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); B.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); B.push(v);
+    }
+    for (let c = 0; c < 8; c++) {
+      let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      [A[c], A[p]] = [A[p], A[c]]; [B[c], B[p]] = [B[p], B[c]];
+      for (let r = 0; r < 8; r++) { if (r === c) continue; const f = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; B[r] -= f * B[c]; }
+    }
+    const h = B.map((b, i) => b / A[i][i]);
+    return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+  }
+  /* Prostuje czworokąt quad ze źródła src (ImageData) do prostokąta w x h (interpolacja dwuliniowa) */
+  function warp(src, quad, w, h) {
+    const H = homography([[0, 0], [w, 0], [w, h], [0, h]], quad), out = new ImageData(w, h), s = src.data, o = out.data, sw = src.width, sh = src.height;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const z = H[6] * x + H[7] * y + 1, fx = (H[0] * x + H[1] * y + H[2]) / z, fy = (H[3] * x + H[4] * y + H[5]) / z;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0, i = (y * w + x) * 4;
+      if (x0 < 0 || y0 < 0 || x0 >= sw - 1 || y0 >= sh - 1) { o[i + 3] = 0; continue; }
+      const p = (y0 * sw + x0) * 4, q = p + sw * 4;
+      for (let c = 0; c < 4; c++) o[i + c] = (s[p + c] * (1 - ax) + s[p + 4 + c] * ax) * (1 - ay) + (s[q + c] * (1 - ax) + s[q + 4 + c] * ax) * ay;
+    }
+    return out;
+  }
+
+  /* ---------- data wykonania w EXIF (bez przekodowania zdjęcia) ---------- */
+  const pad = (n, k) => String(n).padStart(k || 2, '0');
+  const exifDate = (d) => `${d.getFullYear()}:${pad(d.getMonth() + 1)}:${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const parseExifDate = (s) => { const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null; };
+  /* Ustawia datę (napis „RRRR:MM:DD GG:MM:SS”) w znacznikach DateTime, DateTimeOriginal i DateTimeDigitized.
+     Gdy zdjęcie nie ma EXIF, dopisuje mały segment z tymi znacznikami. Zwraca nowy JPEG albo null. */
+  function setJpegDate(jpg, str) {
+    if (jpg[0] !== 0xff || jpg[1] !== 0xd8 || str.length !== 19) return null;
+    const seg = exifSegment(jpg);
+    if (seg) {
+      const s = seg.slice(), v = new DataView(s.buffer), t = 10, le = v.getUint16(t) === 0x4949;
+      const u16 = (x) => v.getUint16(t + x, le), u32 = (x) => v.getUint32(t + x, le);
+      let hit = 0, exifOff = 0;
+      const scan = (off) => {
+        if (!off || t + off + 2 > s.length) return;
+        const n = u16(off);
+        for (let i = 0; i < n; i++) {
+          const e = off + 2 + i * 12; if (t + e + 12 > s.length) return;
+          const tag = u16(e);
+          if (tag === 0x8769) exifOff = u32(e + 8);
+          if ((tag === 0x0132 || tag === 0x9003 || tag === 0x9004) && u16(e + 2) === 2 && u32(e + 4) >= 20) {
+            const at = t + u32(e + 8); for (let k = 0; k < 19; k++) s[at + k] = str.charCodeAt(k); s[at + 19] = 0; hit++;
+          }
+        }
+      };
+      scan(u32(4)); scan(exifOff);
+      if (hit) {
+        const p = indexOf(jpg, seg); const out = new Uint8Array(jpg.length); out.set(jpg); out.set(s, p); return out;
+      }
+    }
+    /* nowy segment: IFD0 { DateTime, ExifIFD } ; ExifIFD { DateTimeOriginal, DateTimeDigitized } */
+    const b = new Uint8Array(2 + 2 + 6 + 8 + 2 + 24 + 4 + 2 + 24 + 4 + 60), v = new DataView(b.buffer);
+    let p = 0;
+    v.setUint16(p, 0xffe1); p += 2; const lenAt = p; p += 2;
+    b.set([0x45, 0x78, 0x69, 0x66, 0, 0], p); p += 6;
+    const T0 = p; v.setUint16(p, 0x4d4d); v.setUint16(p + 2, 42); v.setUint32(p + 4, 8); p += 8;
+    const ifd0 = 8, exifIfd = ifd0 + 2 + 24 + 4, d1 = exifIfd + 2 + 24 + 4, d2 = d1 + 20, d3 = d2 + 20;
+    const entry = (at, tag, type, cnt, val) => { v.setUint16(T0 + at, tag); v.setUint16(T0 + at + 2, type); v.setUint32(T0 + at + 4, cnt); v.setUint32(T0 + at + 8, val); };
+    v.setUint16(T0 + ifd0, 2); entry(ifd0 + 2, 0x0132, 2, 20, d1); entry(ifd0 + 14, 0x8769, 4, 1, exifIfd); v.setUint32(T0 + ifd0 + 26, 0);
+    v.setUint16(T0 + exifIfd, 2); entry(exifIfd + 2, 0x9003, 2, 20, d2); entry(exifIfd + 14, 0x9004, 2, 20, d3); v.setUint32(T0 + exifIfd + 26, 0);
+    for (const at of [d1, d2, d3]) for (let k = 0; k < 19; k++) b[T0 + at + k] = str.charCodeAt(k);
+    v.setUint16(lenAt, b.length - 2);
+    return insertExif(jpg, b);
+  }
+  function indexOf(a, b) { outer: for (let i = 0; i <= a.length - b.length; i++) { for (let j = 0; j < 8; j++) if (a[i + j] !== b[j]) continue outer; return i; } return -1; }
+
   /* ---------- zapis BMP (24-bit) ---------- */
   function bmp(w, h, rgba) {
     const row = (w * 3 + 3) & ~3, size = 54 + row * h, b = new Uint8Array(size), v = new DataView(b.buffer);
@@ -309,5 +458,5 @@
   /* Histogram jasności (256 wartości) */
   function histogram(d) { const h = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) h[(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0]++; return h; }
 
-  return { EXT, MIME, ext, isImage, sniff, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
+  return { EXT, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
 });

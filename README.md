@@ -10,6 +10,7 @@
 - **Efekty**: odcienie szarości, sepia, negatyw, wyostrzanie, rozmycie, płaskorzeźba, krawędzie, szum, winieta, pikselizacja (zamazanie twarzy i tablic), usuwanie czerwonych oczu, **tekst** (np. podpis „©”) i **ramka**. Efekty działają na całym zdjęciu albo w zaznaczeniu (Shift + przeciągnij).
 - **Rysowanie i opisy**: pędzel, zakreślacz, linia, strzałka, prostokąt, elipsa i tekst — do zrzutów ekranu i instrukcji.
 - **Kadr pod media społecznościowe**: 1:1 i 4:5 (Instagram), 1.91:1 (Facebook), 16:9 (YouTube), 9:16 (Stories, TikTok), zdjęcie do dowodu 35×45.
+- **Narzędzia**: zdjęcia → **PDF** (A4, A5, Letter), **kolaż**, **GIF z kilku zdjęć** i zapis klatek animacji, **znak wodny** (tekst lub logo, także wsadowo), **gumka do obiektów**, **prostowanie horyzontu**, **perspektywa** (prostowanie zdjęć kartek), **zdjęcia do dowodu na wydruk** (35×45 mm na 10×15 cm lub A4), **zmiana daty zdjęcia** (bez przekodowania), **szukanie duplikatów**, **zrzut ekranu** (cały ekran, okno lub obszar).
 - **Cofnij / ponów** wielu kroków.
 - **Zapis** do JPG, PNG, WEBP, BMP, TIFF i ICO z wyborem jakości i podglądem rozmiaru pliku, **zmniejszanie do zadanego rozmiaru** (np. maks. 500 KB do maila).
 - **Prywatność**: przy zapisie JPG data i aparat mogą zostać, a **lokalizacja GPS jest usuwana**.

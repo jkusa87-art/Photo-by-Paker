@@ -45,3 +45,18 @@ assert.strictEqual(I.translator('de')('Zapisz'), 'Speichern');
 assert.strictEqual(I.translator('en')('Zapisano „{n}”.', { n: 'a.jpg' }), 'Saved “a.jpg”.');
 for (const k of Object.keys(I.D)) assert.strictEqual(I.D[k].length, 13, k);
 console.log('Testy OK');
+// 1.2.0: PDF, dHash, perspektywa, data EXIF
+const p1 = C.pdf([{ jpg: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), w: 10, h: 20 }], { page: 'a4', margin: 10 });
+const ps = new TextDecoder('latin1').decode(p1);
+assert.ok(ps.startsWith('%PDF-1.4') && ps.includes('/Count 1') && ps.trimEnd().endsWith('%%EOF'));
+const xo = +/startxref\n(\d+)/.exec(ps)[1]; assert.strictEqual(ps.slice(xo, xo + 4), 'xref');
+assert.strictEqual(C.hamming(0b1011n, 0b0001n), 2);
+assert.deepStrictEqual(C.groups([0n, 1n, 0xffffn, 3n], 2), [[0, 1, 3]]);
+const Hm = C.homography([[0, 0], [10, 0], [10, 10], [0, 10]], [[0, 0], [20, 0], [20, 20], [0, 20]]);
+assert.ok(Math.abs(Hm[0] - 2) < 1e-9 && Math.abs(Hm[4] - 2) < 1e-9 && Math.abs(Hm[6]) < 1e-9);
+const dj = C.setJpegDate(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), '2020:01:02 03:04:05');
+assert.strictEqual(C.exif(dj).taken, '2020:01:02 03:04:05');
+const dj2 = C.setJpegDate(dj, '2021:05:06 07:08:09');
+assert.strictEqual(dj2.length, dj.length); assert.strictEqual(C.exif(dj2).taken, '2021:05:06 07:08:09');
+assert.strictEqual(C.exifDate(C.parseExifDate('2019:12:31 23:59:58')), '2019:12:31 23:59:58');
+console.log('Testy 1.2.0 OK');

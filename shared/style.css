@@ -190,3 +190,24 @@ html.fs #stage { background: #000; }
 @media (max-width: 560px) { header { padding: 4px 8px; } #status b { max-width: 50vw; } .sl { grid-template-columns: 80px 1fr 44px; } }
 /* na wąskim ekranie pasek Paker (motyw, język) stoi nad nagłówkiem, więc nagłówek ma całą szerokość */
 @media (max-width: 560px) { html.paker-bar body #app > header { padding-right: 8px !important; } }
+
+/* ---------- narzędzia 1.2.0 ---------- */
+.prog { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.prog progress { flex: none; width: 45%; accent-color: var(--acc); }
+.prog span { color: var(--tx2); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srcn { color: var(--tx2); }
+.wli { max-height: 40px; max-width: 120px; border-radius: 6px; background: var(--card2); }
+.wli:not([src]) { display: none; }
+.dupg { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.dupi { flex: none; width: 116px; display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; cursor: pointer; }
+.dupi .ti { display: block; width: 116px; height: 80px; border-radius: 8px; background: var(--card2) center / cover no-repeat; }
+.dupi .tn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dupi small { color: var(--tx2); }
+.dupi input { width: 18px; height: 18px; accent-color: var(--acc); }
+.shots { display: grid; gap: 8px; }
+.shots .btn { justify-content: flex-start; }
+.wins { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; max-height: 300px; overflow: auto; }
+.win { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 6px; cursor: pointer; font-size: 12px; text-align: left; }
+.win img { width: 100%; height: 80px; object-fit: contain; background: var(--card2); border-radius: 6px; }
+.win span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win:hover { border-color: var(--acc); }

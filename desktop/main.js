@@ -1,7 +1,7 @@
 /* Przeglądarka i Edytor Zdjęć by Paker — komputer (Electron).
    Okno pokazuje wspólny interfejs (app/). Proces główny: dostęp do plików i folderów, okna otwierania/zapisu,
    Kosz, zmiana nazwy, tapeta, otwieranie plików z Eksploratora („Otwórz za pomocą”). */
-const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session, desktopCapturer, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -117,6 +117,27 @@ else {
       fs.writeFileSync(f, Buffer.from(data));
       return await setWallpaper(f);
     } catch { return false; }
+  });
+
+  /* zrzut ekranu: okno programu chowa się na czas zdjęcia */
+  const fullSize = () => { const d = screen.getPrimaryDisplay(); return { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) }; };
+  ipcMain.handle('captureList', async () => {
+    try {
+      const src = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 320, height: 200 } });
+      return src.filter((x) => x.name && !x.thumbnail.isEmpty() && (!win || x.id !== win.getMediaSourceId())).map((x) => ({ id: x.id, name: x.name, thumb: x.thumbnail.toDataURL() }));
+    } catch { return []; }
+  });
+  ipcMain.handle('capture', async (e, id, delay) => {
+    const wasVisible = win && win.isVisible();
+    try {
+      if (wasVisible) win.hide();
+      await new Promise((r) => setTimeout(r, Math.max(0, +delay || 0) * 1000 + 350));
+      const kind = String(id) === 'screen' ? 'screen' : 'window';
+      const src = await desktopCapturer.getSources({ types: [kind], thumbnailSize: fullSize() });
+      const pick = kind === 'screen' ? (src.find((x) => String(x.display_id) === String(screen.getPrimaryDisplay().id)) || src[0]) : src.find((x) => x.id === String(id));
+      return pick && !pick.thumbnail.isEmpty() ? pick.thumbnail.toPNG() : null;
+    } catch { return null; }
+    finally { if (wasVisible && win) { win.show(); win.focus(); } }
   });
 
   app.whenReady().then(() => {

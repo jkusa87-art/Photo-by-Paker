@@ -221,18 +221,20 @@ class MainActivity : Activity() {
     /** Zapis do Galerii: Obrazy/Paker (Android 10+ bez uprawnień, starsze – uprawnienie do zapisu). */
     private fun savePicture(name: String, mime: String, data: ByteArray): String? {
         return try {
+            val image = mime.startsWith("image/")
             if (Build.VERSION.SDK_INT >= 29) {
                 val v = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, name); put(MediaStore.Images.Media.MIME_TYPE, mime)
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Paker"); put(MediaStore.Images.Media.IS_PENDING, 1)
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, (if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS) + "/Paker"); put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
-                val u = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: return null
+                val coll = if (image) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                val u = contentResolver.insert(coll, v) ?: return null
                 contentResolver.openOutputStream(u)?.use { it.write(data) }
-                v.clear(); v.put(MediaStore.Images.Media.IS_PENDING, 0); contentResolver.update(u, v, null, null)
+                v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); contentResolver.update(u, v, null, null)
                 name
             } else {
                 @Suppress("DEPRECATION")
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Paker"); dir.mkdirs()
+                val dir = File(Environment.getExternalStoragePublicDirectory(if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS), "Paker"); dir.mkdirs()
                 var f = File(dir, name); var k = 2
                 while (f.exists()) { f = File(dir, name.substringBeforeLast('.') + " ($k)." + name.substringAfterLast('.')); k++ }
                 f.writeBytes(data)
@@ -298,10 +300,11 @@ class MainActivity : Activity() {
                 cb(id, if (ok) "true" else "false")
             }
         }
-        @JavascriptInterface fun print(b64: String, name: String) {
+        @JavascriptInterface fun print(b64: String, name: String, dpi: Int) {
             runOnUiThread {
                 try {
                     val d = Base64.decode(b64, Base64.DEFAULT); val bmp = BitmapFactory.decodeByteArray(d, 0, d.size)
+                    if (dpi > 0) bmp.density = dpi
                     val h = PrintHelper(this@MainActivity); h.scaleMode = PrintHelper.SCALE_MODE_FIT; h.printBitmap(name, bmp)
                 } catch (e: Exception) { /* brak drukowania */ }
             }

@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('paker', {
   rename: (p, n) => ipcRenderer.invoke('rename', String(p), String(n)),
   showFile: (p) => ipcRenderer.send('showFile', String(p)),
   wallpaper: (d) => ipcRenderer.invoke('wallpaper', d),
+  captureList: () => ipcRenderer.invoke('captureList'),
+  capture: (id, delay) => ipcRenderer.invoke('capture', String(id), +delay || 0),
   join: (dir, name) => String(dir).replace(/[\\/]+$/, '') + sep + String(name),
   pathOf: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   onOpen: (cb) => { ipcRenderer.on('open', (e, p) => cb(String(p || ''))); },
