@@ -1396,7 +1396,7 @@
 
 
   /* ====================== narzędzia (1.2.0) ====================== */
-  const MIME_OUT = { pdf: 'application/pdf', gif: 'image/gif', zip: 'application/zip', png: 'image/png', jpg: 'image/jpeg' };
+  const MIME_OUT = { txt: 'text/plain', pdf: 'application/pdf', gif: 'image/gif', zip: 'application/zip', png: 'image/png', jpg: 'image/jpeg' };
   /* Otwiera nowy obraz (kolaż, zrzut, zdjęcia do dowodu) jako niezapisany */
   async function openCanvas(c, name) {
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
@@ -1463,6 +1463,9 @@
       ['-'],
       ['wm', T('Znak wodny…'), ICO.wm, !has, '', () => wmDlg(false)],
       ['bg', T('Usuń tło…'), ICO.cut, !has, '', bgDlg],
+      ['ocr', T('Kopiuj tekst ze zdjęcia (OCR)…'), ICO.text, !has, 'Ctrl+Shift+T', ocrDlg],
+      ['up', T('Powiększ AI ×2 / ×4…'), ICO.zin, !has, '', upscaleDlg],
+      ['faces', T('Zamaż twarze automatycznie…'), ICO.idp, !has, '', facesDlg],
       ['erase', T('Gumka do obiektów'), ICO.erase, !has, '', () => { store.set('dTool', 'erase'); setDraw(true); }],
       ['level', T('Prostuj horyzont'), ICO.level, !has, '', () => { store.set('dTool', 'level'); setDraw(true); }],
       ['persp', T('Perspektywa (wyprostuj kartkę)'), ICO.persp, !has, '', () => setPersp(true)],
@@ -1854,16 +1857,19 @@
 
   /* ---------- usuwanie tła (sieć U²-Net lite, działa na urządzeniu) ---------- */
   let bgSess = null;
-  async function bgModel() {
-    if (bgSess) return bgSess;
+  async function ortReady() {
     await loadScript('lib/ort.wasm.min.js');
     const ort = window.ort;
     ort.env.wasm.wasmPaths = new URL('lib/', location.href).href;
-    ort.env.wasm.numThreads = 1;
-    const buf = await (await fetch('lib/u2netp.onnx')).arrayBuffer();
-    bgSess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
-    return bgSess;
+    ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error';
+    return ort;
   }
+  const models = {};
+  async function model(file) {
+    if (!models[file]) models[file] = (async () => { const ort = await ortReady(); const buf = await (await fetch('lib/' + file)).arrayBuffer(); return ort.InferenceSession.create(buf, { executionProviders: ['wasm'] }); })();
+    try { return await models[file]; } catch (e) { delete models[file]; throw e; }
+  }
+  async function bgModel() { if (!bgSess) bgSess = await model('u2netp.onnx'); return bgSess; }
   /* Maska pierwszego planu (płótno w rozmiarze zdjęcia, kanał alfa = 0..255) */
   async function bgMask(src) {
     const sess = await bgModel(), ort = window.ort, S = 320;
@@ -2103,6 +2109,171 @@
     pv(); $('#mt').focus();
   }
 
+
+  /* ====================== 1.5.0: funkcje AI na urządzeniu ====================== */
+  const abs = (u) => new URL(u, location.href).href;
+
+  /* ---------- OCR: tekst ze zdjęcia (Tesseract) ---------- */
+  const OCRL = { pl: 'pol', en: 'eng', de: 'deu', fr: 'fra', es: 'spa', it: 'ita', pt: 'por', nl: 'nld', cs: 'ces', sk: 'slk', uk: 'ukr', ru: 'rus', tr: 'tur', zh: 'chi_sim' };
+  let tessW = null, tessLang = '';
+  async function ocr(c, lang, onp) {
+    await loadScript('lib/tess/tesseract.min.js');
+    const local = lang === 'eng' || lang === 'pol';
+    if (!tessW || tessLang !== lang) {
+      if (tessW) { try { await tessW.terminate(); } catch (e) { /* ignoruj */ } }
+      tessW = await window.Tesseract.createWorker(lang, 1, {
+        workerPath: abs('lib/tess/worker.min.js'), corePath: abs('lib/tess/'), workerBlobURL: false,
+        langPath: local ? abs('lib/tess') : `https://cdn.jsdelivr.net/npm/@tesseract.js-data/${lang}/4.0.0_best_int`, gzip: !local,
+        logger: (m) => { if (onp && m && typeof m.progress === 'number') onp(m.progress, m.status); },
+      });
+      tessLang = lang;
+    }
+    const r = await tessW.recognize(c);
+    return (r.data.text || '').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function ocrDlg() {
+    if (!work) return;
+    const def = store.get('ocrLang', OCRL[LANG] || 'eng');
+    const b = openDialog(T('Kopiuj tekst ze zdjęcia (OCR)'), `<div class="grid2"><label class="fld">${esc(T('Język tekstu'))}<select id="ol">${Object.keys(OCRL).map((k) => `<option value="${OCRL[k]}"${OCRL[k] === def ? ' selected' : ''}>${esc(I.NAMES[k])}</option>`).join('')}</select></label><span></span></div>
+      <p class="hint">${esc(sel && sel.w && sel.h ? T('Odczytam tylko zaznaczony obszar.') : T('Odczytam całe zdjęcie. Żeby odczytać fragment, zaznacz go (Shift + przeciągnij).'))}${OCRL.pl === def || def === 'eng' ? '' : ' ' + esc(T('Słownik tego języka zostanie pobrany przy pierwszym użyciu.'))}</p>
+      <textarea id="ot" rows="10" placeholder="…" spellcheck="false"></textarea>
+      <div class="row end"><button type="button" class="btn" id="ogo">${esc(T('Odczytaj tekst'))}</button><button type="button" class="btn off" id="ocp" disabled>${ICO.copy}<span>${esc(T('Kopiuj'))}</span></button><button type="button" class="btn off" id="osv" disabled>${esc(T('Zapisz jako TXT'))}</button></div>`, 'wide');
+    const bar = progress(b);
+    $('#ol').onchange = () => store.set('ocrLang', $('#ol').value);
+    $('#ogo').onclick = async () => {
+      $('#ogo').disabled = true;
+      try {
+        let c = work; if (sel && sel.w && sel.h) { c = blank(sel.w, sel.h); c.getContext('2d').drawImage(work, sel.x, sel.y, sel.w, sel.h, 0, 0, sel.w, sel.h); }
+        if (Math.max(c.width, c.height) < 1000) { const k = 1000 / Math.max(c.width, c.height); const u = blank(Math.round(c.width * k), Math.round(c.height * k)); const ux = u.getContext('2d'); ux.imageSmoothingQuality = 'high'; ux.drawImage(c, 0, 0, u.width, u.height); c = u; }
+        const txt = await ocr(c, $('#ol').value, (p, st) => bar(p, st));
+        bar(1, ''); $('#ot').value = txt || ''; if (!txt) toast(T('Nie znaleziono tekstu.'));
+        $('#ocp').disabled = $('#osv').disabled = !txt;
+      } catch (e) { toast(T('Nie udało się odczytać tekstu. Sprawdź połączenie z internetem (słownik języka).'), 4000); }
+      $('#ogo').disabled = false;
+    };
+    $('#ocp').onclick = async () => { try { await navigator.clipboard.writeText($('#ot').value); toast(T('Skopiowano do schowka.')); } catch (e) { $('#ot').select(); document.execCommand('copy'); } };
+    $('#osv').onclick = () => writeOut(C.stem(cur() ? cur().name : 'tekst') + '.txt', 'txt', new TextEncoder().encode($('#ot').value), false);
+    $('#ogo').click();
+  }
+
+  /* ---------- powiększanie AI (Real-ESRGAN, realesr-general-x4v3) ---------- */
+  async function upscaleAI(src, onp, isCancel) {
+    const sess = await model('esrgan-x4.onnx'), ort = window.ort, TILE = 96, PAD = 8, W = src.width, H = src.height;
+    const out = blank(W * 4, H * 4), ox = out.getContext('2d'), sx = src.getContext ? src.getContext('2d', { willReadFrequently: true }) : toCanvas(src).getContext('2d', { willReadFrequently: true });
+    const tiles = []; for (let y = 0; y < H; y += TILE) for (let x = 0; x < W; x += TILE) tiles.push([x, y]);
+    let t0 = Date.now();
+    for (let i = 0; i < tiles.length; i++) {
+      if (isCancel()) throw new Error('cancel');
+      const [x, y] = tiles[i], x0 = Math.max(0, x - PAD), y0 = Math.max(0, y - PAD), x1 = Math.min(W, x + TILE + PAD), y1 = Math.min(H, y + TILE + PAD), w = x1 - x0, h = y1 - y0;
+      const d = sx.getImageData(x0, y0, w, h).data, inp = new Float32Array(3 * w * h);
+      for (let k = 0, p = 0; k < w * h; k++, p += 4) { inp[k] = d[p] / 255; inp[w * h + k] = d[p + 1] / 255; inp[2 * w * h + k] = d[p + 2] / 255; }
+      const r = await sess.run({ input: new ort.Tensor('float32', inp, [1, 3, h, w]) }), o = r.output.data, W4 = w * 4, H4 = h * 4;
+      const cw = Math.min(TILE, W - x) * 4, ch = Math.min(TILE, H - y) * 4, offx = (x - x0) * 4, offy = (y - y0) * 4, img = ox.createImageData(cw, ch);
+      for (let yy = 0; yy < ch; yy++) for (let xx = 0; xx < cw; xx++) {
+        const s0 = (yy + offy) * W4 + xx + offx, q = (yy * cw + xx) * 4;
+        img.data[q] = o[s0] * 255; img.data[q + 1] = o[W4 * H4 + s0] * 255; img.data[q + 2] = o[2 * W4 * H4 + s0] * 255; img.data[q + 3] = 255;
+      }
+      ox.putImageData(img, x * 4, y * 4);
+      const el = (Date.now() - t0) / 1000, left = (el / (i + 1)) * (tiles.length - i - 1);
+      onp((i + 1) / tiles.length, T('Zostało około {t}', { t: left > 90 ? Math.round(left / 60) + ' min' : Math.round(left) + ' s' }));
+      await nextFrame();
+    }
+    return out;
+  }
+  function upscaleDlg() {
+    if (!work) return;
+    const mp = (work.width * work.height) / 1e6;
+    const b = openDialog(T('Powiększ AI'), `<div class="seg" id="uf"><button type="button" data-f="2" class="on">×2</button><button type="button" data-f="4">×4</button></div>
+      <p class="hint" id="uinfo"></p>
+      <p class="hint">${esc(T('Sztuczna inteligencja dorysowuje szczegóły – najlepiej działa na małych i starych zdjęciach. Duże zdjęcia liczą się długo.'))}</p>
+      <div class="row end"><button type="button" class="btn" id="uok">${esc(T('Powiększ'))}</button><button type="button" class="btn off" id="uno">${esc(T('Anuluj'))}</button></div>`);
+    let f = 2, run = false, cancel = false;
+    const info = () => { const w = work.width * f, h = work.height * f; $('#uinfo').textContent = `${num(work.width)} × ${num(work.height)} → ${num(w)} × ${num(h)} px` + (mp > 1 ? ' · ' + T('Duże zdjęcie: najpierw zostanie zmniejszone do {n} MP.', { n: 1 }) : ''); };
+    b.querySelector('#uf').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; f = +x.dataset.f; b.querySelectorAll('#uf button').forEach((y) => y.classList.toggle('on', y === x)); info(); };
+    dlgClose = () => { cancel = true; };
+    $('#uno').onclick = () => { if (run) cancel = true; else closeDialog(); };
+    $('#uok').onclick = async () => {
+      run = true; $('#uok').disabled = true; const bar = progress(b); bar(0, T('Wczytywanie modelu…'));
+      try {
+        let src = work; if (mp > 1) { const k = Math.sqrt(1 / mp); src = resample(work, Math.round(work.width * k), Math.round(work.height * k)); }
+        let out = await upscaleAI(src, bar, () => cancel);
+        const tw = Math.round(work.width * f), th = Math.round(work.height * f);
+        if (out.width !== tw) out = resample(out, tw, th);
+        if (cancel) return;
+        closeDialog(); commit(out); zoom = 0; draw();
+        toast(T('Powiększono do {w} × {h} px.', { w: num(out.width), h: num(out.height) }));
+      } catch (e) { if (!cancel) toast(T('Nie udało się uruchomić tej funkcji na tym urządzeniu.')); }
+      run = false;
+    };
+    info();
+  }
+
+  /* ---------- automatyczne zamazywanie twarzy (Ultra-Light Face Detector RFB-640) ---------- */
+  async function detectFacesIn(c, ox, oy) {
+    const sess = await model('face-rfb640.onnx'), ort = window.ort, W = 640, H = 480;
+    const t = blank(W, H), x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0, W, H);
+    const d = x.getImageData(0, 0, W, H).data, inp = new Float32Array(3 * W * H);
+    for (let k = 0, p = 0; k < W * H; k++, p += 4) { inp[k] = (d[p] - 127) / 128; inp[W * H + k] = (d[p + 1] - 127) / 128; inp[2 * W * H + k] = (d[p + 2] - 127) / 128; }
+    const r = await sess.run({ input: new ort.Tensor('float32', inp, [1, 3, H, W]) }), sc = r.scores.data, bx = r.boxes.data, out = [];
+    for (let i = 0; i < sc.length / 2; i++) if (sc[i * 2 + 1] > 0.75) out.push({ s: sc[i * 2 + 1], x: ox + bx[i * 4] * c.width, y: oy + bx[i * 4 + 1] * c.height, x2: ox + bx[i * 4 + 2] * c.width, y2: oy + bx[i * 4 + 3] * c.height });
+    return out;
+  }
+  function nms(bs, th) {
+    bs.sort((a, b) => b.s - a.s); const keep = [];
+    const iou = (a, b) => { const w = Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x, b.x)), h = Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y, b.y)), i = w * h; return i / ((a.x2 - a.x) * (a.y2 - a.y) + (b.x2 - b.x) * (b.y2 - b.y) - i); };
+    const inside = (a, b) => a.x >= b.x - 4 && a.y >= b.y - 4 && a.x2 <= b.x2 + 4 && a.y2 <= b.y2 + 4;
+    for (const b of bs) if (!keep.some((k) => iou(k, b) > th || inside(b, k) || inside(k, b))) keep.push(b);
+    return keep;
+  }
+  async function detectFaces(src) {
+    let all = await detectFacesIn(src, 0, 0);
+    const W = src.width, H = src.height;
+    if (Math.max(W, H) > 1200) {
+      for (const [gx, gy] of [[2, 2], [3, 3]]) {
+        const tw = Math.ceil(W / gx * 1.25), th = Math.ceil(H / gy * 1.25);
+        for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) {
+          const x0 = Math.max(0, Math.min(W - tw, Math.round((i * W) / gx - tw * 0.1))), y0 = Math.max(0, Math.min(H - th, Math.round((j * H) / gy - th * 0.1)));
+          const c = blank(Math.min(tw, W), Math.min(th, H)); c.getContext('2d').drawImage(src, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+          all = all.concat(await detectFacesIn(c, x0, y0));
+          await nextFrame();
+        }
+      }
+    }
+    return nms(all, 0.3).map((b) => ({ x: Math.max(0, b.x), y: Math.max(0, b.y), w: Math.min(W, b.x2) - Math.max(0, b.x), h: Math.min(H, b.y2) - Math.max(0, b.y) })).filter((b) => b.w > 6 && b.h > 6);
+  }
+  function hideFaces(src, faces, mode, grow) {
+    const c = toCanvas(src), x = c.getContext('2d', { willReadFrequently: true });
+    for (const f of faces) {
+      const g = grow / 100, fx = Math.max(0, Math.round(f.x - f.w * g)), fy = Math.max(0, Math.round(f.y - f.h * g)), fw = Math.min(c.width - fx, Math.round(f.w * (1 + 2 * g))), fh = Math.min(c.height - fy, Math.round(f.h * (1 + 2 * g)));
+      x.save(); x.beginPath(); x.ellipse(fx + fw / 2, fy + fh / 2, fw / 2, fh / 2, 0, 0, Math.PI * 2); x.clip();
+      if (mode === 'black') { x.fillStyle = '#000'; x.fillRect(fx, fy, fw, fh); }
+      else if (mode === 'pixel') { const d = x.getImageData(fx, fy, fw, fh), t = blank(fw, fh); C.pixelate(d, Math.max(6, Math.round(Math.max(fw, fh) / 8))); t.getContext('2d').putImageData(d, 0, 0); x.drawImage(t, fx, fy); }
+      else { x.filter = `blur(${Math.max(6, Math.round(Math.max(fw, fh) / 7))}px)`; x.drawImage(src, fx - fw, fy - fh, fw * 3, fh * 3, fx - fw, fy - fh, fw * 3, fh * 3); x.filter = 'none'; }
+      x.restore();
+    }
+    return c;
+  }
+  async function facesDlg() {
+    if (!work) return;
+    const b = openDialog(T('Zamaż twarze automatycznie'), `<p class="hint" id="fs">${esc(T('Szukam twarzy…'))}</p>
+      <div class="seg" id="fm"><button type="button" data-m="blur" class="on">${esc(T('Rozmycie'))}</button><button type="button" data-m="pixel">${esc(T('Pikseloza'))}</button><button type="button" data-m="black">${esc(T('Czarne'))}</button></div>
+      <label class="sl"><span>${esc(T('Margines'))}</span><input type="range" id="fg" min="0" max="50" value="15"><output id="fgo">15%</output></label>
+      <p class="hint">${esc(T('Twarzy, której program nie znalazł, możesz ukryć ręcznie: zaznacz ją (Shift + przeciągnij) i użyj Efekty → Pikselizacja.'))}</p>
+      <div class="row end"><button type="button" class="btn" id="fok" disabled>${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="fno">${esc(T('Anuluj'))}</button></div>`, 'side');
+    let mode = 'blur', faces = [], closed = false;
+    const base = thumbCanvas(work, 1600), k = base.width / work.width;
+    const pv = () => { $('#fgo').textContent = $('#fg').value + '%'; if (!faces.length) return; preview = hideFaces(base, faces.map((f) => ({ x: f.x * k, y: f.y * k, w: f.w * k, h: f.h * k })), mode, +$('#fg').value); draw(); };
+    b.querySelector('#fm').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; mode = x.dataset.m; b.querySelectorAll('#fm button').forEach((y) => y.classList.toggle('on', y === x)); pv(); };
+    $('#fg').oninput = pv;
+    dlgClose = () => { closed = true; preview = null; draw(); };
+    $('#fno').onclick = closeDialog;
+    $('#fok').onclick = () => { const m = mode, g = +$('#fg').value; closeDialog(); commit(hideFaces(work, faces, m, g), true); };
+    busy(true);
+    try { faces = await detectFaces(work); if (closed) return; $('#fs').textContent = faces.length ? T('Znalezione twarze: {n}', { n: num(faces.length) }) : T('Nie znaleziono twarzy.'); $('#fok').disabled = !faces.length; pv(); }
+    catch (e) { if (!closed) $('#fs').textContent = T('Nie udało się uruchomić tej funkcji na tym urządzeniu.'); }
+    finally { busy(false); }
+  }
+
   /* ---------- zrzut ekranu ---------- */
   function shotDlg() {
     if (web) return webShot();
@@ -2147,7 +2318,7 @@
     ['R / L', 'Obróć w prawo / w lewo'], ['H / V', 'Odbij w poziomie / w pionie'], ['C', 'Kadruj'], ['D', 'Rysuj i opisz'], ['K', 'Pipeta (kolor spod kursora)'], ['\\', 'Porównaj przed i po'], ['Shift + ' + T('przeciągnij'), 'Zaznacz obszar'],
     ['Ctrl+R', 'Zmień rozmiar'], ['Shift+C', 'Kolory i jasność'], ['Ctrl+G', 'Odcienie szarości'], ['Shift+U', 'Automatyczna korekta kolorów'], ['Shift+S', 'Wyostrz'],
     ['Ctrl+Z / Ctrl+Y', 'Cofnij / ponów'], ['Ctrl+S', 'Zapisz'], ['Ctrl+Shift+S', 'Zapisz jako'], ['Ctrl+O', 'Otwórz'],
-    ['Ctrl+C / Ctrl+V', 'Kopiuj / wklej'], ['Ctrl+P', 'Drukuj'], ['Ctrl+Shift+P', 'Zrzut ekranu…'], ['I', 'Informacje o zdjęciu'], ['W', 'Pokaz slajdów'], ['Enter / F11', 'Pełny ekran'], ['T', 'Miniatury'], ['B', 'Konwersja wsadowa'], ['Del', 'Usuń plik (do Kosza)'], ['F2', 'Zmień nazwę pliku'],
+    ['Ctrl+C / Ctrl+V', 'Kopiuj / wklej'], ['Ctrl+P', 'Drukuj'], ['Ctrl+Shift+P', 'Zrzut ekranu…'], ['Ctrl+Shift+T', 'Kopiuj tekst ze zdjęcia (OCR)…'], ['I', 'Informacje o zdjęciu'], ['W', 'Pokaz slajdów'], ['Enter / F11', 'Pełny ekran'], ['T', 'Miniatury'], ['B', 'Konwersja wsadowa'], ['Del', 'Usuń plik (do Kosza)'], ['F2', 'Zmień nazwę pliku'],
   ];
   function keysDlg() { openDialog(T('Skróty klawiszowe'), `<table class="info keys">${KEYS.map((k) => `<tr><th><kbd>${esc(k[0])}</kbd></th><td>${esc(T(k[1]))}</td></tr>`).join('')}</table>`, 'wide'); }
   function about() {
@@ -2178,6 +2349,7 @@
     const act = (() => {
       if (c && s && (k === 'S' || k === 's')) return () => work && saveAsDlg();
       if (c && s && (k === 'P' || k === 'p')) return () => (desktop || web) && shotDlg();
+      if (c && s && (k === 'T' || k === 't')) return () => work && ocrDlg();
       if (c) return { s: () => save(false), o: openFiles, z: undo, y: redoIt, r: resizeDlg, g: () => effect(C.gray), c: copyImg, p: printImg, '0': () => setZoom(0), '=': () => zoomStep(1), '+': () => zoomStep(1), '-': () => zoomStep(-1) }[k.toLowerCase()];
       if (s) return { S: () => effect((d) => C.convolve(d, C.KERNEL.sharpen)), U: () => effect(C.autoLevels), C: adjustDlg }[k.toUpperCase()];
       return {

@@ -10,3 +10,7 @@ gifenc (zapis GIF) — MIT License — Copyright (c) 2021 Matt DesLauriers — h
 ONNX Runtime Web (usuwanie tła) — MIT License — Copyright (c) Microsoft Corporation — https://github.com/microsoft/onnxruntime
 U²-Net (model u2netp, usuwanie tła) — Apache License 2.0 — Copyright (c) Xuebin Qin — https://github.com/xuebinqin/U-2-Net
 PDF.js (odczyt PDF) — Apache License 2.0 — Copyright (c) Mozilla Foundation — https://github.com/mozilla/pdf.js
+Tesseract.js i tesseract.js-core (OCR) — Apache License 2.0 — Copyright (c) Jerome Wu, Guillermo Webster, Kevin Kwok i inni — https://github.com/naptha/tesseract.js
+Tesseract OCR, dane językowe tessdata_fast (eng, pol; pozostałe języki pobierane przy pierwszym użyciu) — Apache License 2.0 — https://github.com/tesseract-ocr/tessdata_fast
+Real-ESRGAN, model realesr-general-x4v3 (powiększanie AI, przekonwertowany do ONNX) — BSD 3-Clause License — Copyright (c) 2021 Xintao Wang — https://github.com/xinntao/Real-ESRGAN
+Ultra-Light-Fast-Generic-Face-Detector-1MB, model RFB-640 (wykrywanie twarzy) — MIT License — Copyright (c) 2019 linzai — https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB

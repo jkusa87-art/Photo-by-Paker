@@ -233,3 +233,5 @@ html.fs #stage { background: #000; }
 .lv label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--tx2); }
 .lv input { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; width: 100%; color: var(--tx); }
 .lv .btn { padding: 7px 10px; }
+
+#ot { width: 100%; min-height: 180px; max-height: 40vh; resize: vertical; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; color: var(--tx); font: 13px/1.45 var(--font); margin-top: 6px; }

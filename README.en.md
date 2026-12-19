@@ -11,6 +11,7 @@
 - **Draw and annotate**: brush, highlighter, line, arrow, rectangle, ellipse and text.
 - **Social media crops**: 1:1 and 4:5 (Instagram), 1.91:1 (Facebook), 16:9 (YouTube), 9:16 (Stories, TikTok), 35×45 ID photo.
 - **One-click filters**, **curves, levels and white balance** (with grey point), **noise reduction and old photo repair**, **before/after comparison** (slider), **colour picker** and **colour palette**, **meme**.
+- **On-device AI**: **copy text from photo (OCR)** in 14 languages, **AI upscale ×2 / ×4** (Real-ESRGAN), **automatic face blurring**.
 - **Tools**: **PDF → photos**, **background removal** (transparent, colour, blurred, grey — runs on your device, nothing is uploaded), photos → **PDF** (A4, A5, Letter), **collage**, **GIF from photos** and saving animation frames, **watermark** (text or logo, also in batch), **object eraser**, **straighten horizon**, **perspective** (straighten photos of pages), **ID photos for printing** (35×45 mm on 10×15 cm or A4), **change photo date** (no re-encoding), **find duplicates**, **screenshot** (whole screen, window or area).
 - Multi-step **undo / redo**.
 - **Save** to JPG, PNG, WEBP, BMP, TIFF and ICO with quality and file size preview, **shrink to a target size** (e.g. max 500 KB for e-mail).
