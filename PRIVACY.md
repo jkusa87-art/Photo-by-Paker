@@ -1,0 +1,5 @@
+# Prywatność / Privacy — Przeglądarka i Edytor Zdjęć by Paker
+
+**PL.** Program nie ma kont, reklam śledzących ani statystyk. Zdjęcia są otwierane, edytowane i zapisywane wyłącznie na Twoim urządzeniu — nic nie jest wysyłane do internetu. Lista „Ostatnio otwierane” (nazwy plików i małe miniatury) i ustawienia są zapisane tylko na Twoim urządzeniu. W wersji na komputer i Androida program łączy się z GitHubem, żeby sprawdzić nową wersję. Pasek u dołu pobiera listę innych programów Paker ze strony jkusa87-art.github.io. Link „Miejsce (GPS)” w informacjach o zdjęciu otwiera mapę OpenStreetMap dopiero po kliknięciu.
+
+**EN.** No accounts, tracking or analytics. Photos are opened, edited and saved only on your device — nothing is sent to the internet. The “Recently opened” list (file names and small thumbnails) and settings are stored only on your device. The desktop and Android versions connect to GitHub to check for a new version. The bottom bar loads the list of other Paker programs from jkusa87-art.github.io. The “Location (GPS)” link in photo info opens OpenStreetMap only when you click it.

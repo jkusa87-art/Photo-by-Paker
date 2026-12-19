@@ -1,0 +1,47 @@
+// Testy bez zależności: funkcje obrazu, EXIF, BMP, ZIP, nazwy plików, tłumaczenia.
+globalThis.self = globalThis;
+const assert = require('assert');
+const C = require('../shared/core.js');
+const I = require('../shared/i18n.js');
+assert.ok(C.isImage('A.JPG') && C.isImage('x.webp') && !C.isImage('x.txt'));
+assert.strictEqual(C.stem('C:\\Zdjęcia\\wakacje.2024.jpg'), 'wakacje.2024');
+assert.deepStrictEqual(['a10.jpg', 'a2.jpg', 'a1.jpg'].sort(C.natural), ['a1.jpg', 'a2.jpg', 'a10.jpg']);
+assert.strictEqual(C.pattern('{name}_{nnn}', 'foto.png', 7), 'foto_007');
+assert.strictEqual(C.pattern('a/b:{n}', 'x.jpg', 3), 'a_b_3');
+assert.deepStrictEqual(C.fit(4000, 3000, { mode: 'max', max: 1000 }), { w: 1000, h: 750 });
+assert.deepStrictEqual(C.fit(4000, 3000, { mode: 'pct', pct: 50 }), { w: 2000, h: 1500 });
+assert.deepStrictEqual(C.fit(4000, 3000, { mode: 'px', w: 800, keep: true }), { w: 800, h: 600 });
+assert.deepStrictEqual(C.fit(400, 300, { mode: 'max', max: 1000 }), { w: 400, h: 300 });
+assert.strictEqual(C.fmtSize(1536), '1.50 KB');
+assert.strictEqual(C.exposure(1 / 250), '1/250 s');
+assert.ok(C.newer('1.0.10', '1.0.9') && !C.newer('1.0.0', '1.0.0'));
+// BMP 2x1: nagłówek, wiersze od dołu, BGR
+const b = C.bmp(2, 1, new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]));
+assert.strictEqual(b[0], 0x42); assert.strictEqual(b.length, 54 + 8);
+assert.deepStrictEqual(Array.from(b.slice(54, 60)), [0, 0, 255, 255, 0, 0]);
+// ZIP: sygnatury i CRC
+assert.strictEqual(C.crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+const z = C.zip([{ name: 'a.txt', data: new TextEncoder().encode('abc') }]);
+assert.strictEqual(new DataView(z.buffer).getUint32(0, true), 0x04034b50);
+assert.strictEqual(new DataView(z.buffer).getUint32(z.length - 22, true), 0x06054b50);
+// EXIF: minimalny JPEG z IFD (Make, Orientation)
+const tiff = [0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0, 2, 0,
+  0x0f, 0x01, 2, 0, 5, 0, 0, 0, 38, 0, 0, 0,
+  0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0,
+  0, 0, 0, 0, 0x41, 0x42, 0x43, 0x44, 0];
+const app1 = [0x45, 0x78, 0x69, 0x66, 0, 0].concat(tiff);
+const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, (app1.length + 2) >> 8, (app1.length + 2) & 255].concat(app1, [0xff, 0xd9]));
+const ex = C.exif(jpg);
+assert.strictEqual(ex.make, 'ABCD'); assert.strictEqual(ex.orientation, 6);
+// filtry
+const d = new Uint8ClampedArray([10, 20, 30, 255, 200, 100, 50, 255]);
+C.invert(d); assert.deepStrictEqual(Array.from(d.slice(0, 3)), [245, 235, 225]);
+const g = new Uint8ClampedArray([100, 100, 100, 255]); C.adjust(g, { brightness: 0, contrast: 0, saturation: 0, gamma: 1, hue: 0 }); assert.deepStrictEqual(Array.from(g.slice(0, 3)), [100, 100, 100]);
+const h = new Uint8ClampedArray([100, 150, 200, 255]); C.gray(h); assert.ok(h[0] === h[1] && h[1] === h[2]);
+// tłumaczenia
+assert.strictEqual(I.pick('', ['cs-CZ']), 'cs');
+assert.strictEqual(I.pick('', ['ja-JP']), 'en');
+assert.strictEqual(I.translator('de')('Zapisz'), 'Speichern');
+assert.strictEqual(I.translator('en')('Zapisano „{n}”.', { n: 'a.jpg' }), 'Saved “a.jpg”.');
+for (const k of Object.keys(I.D)) assert.strictEqual(I.D[k].length, 13, k);
+console.log('Testy OK');

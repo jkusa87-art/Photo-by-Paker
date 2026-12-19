@@ -1,0 +1,1 @@
+{"name":"Przeglądarka i Edytor Zdjęć by Paker","short_name":"Zdjęcia Paker","start_url":"./","display":"standalone","background_color":"#0d1526","theme_color":"#0d1526","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png"}],"file_handlers":[{"action":"./","accept":{"image/*":[".jpg",".jpeg",".png",".gif",".webp",".bmp",".ico",".avif",".svg"]}}]}
