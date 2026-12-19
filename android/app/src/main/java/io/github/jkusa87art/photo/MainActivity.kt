@@ -82,7 +82,11 @@ class MainActivity : Activity() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val u = request.url
                 if (u.host == HOST && u.path == "/uri") return serveUri(u.getQueryParameter("u"))
-                return loader.shouldInterceptRequest(u)
+                val r = loader.shouldInterceptRequest(u)
+                val path = u.path ?: ""
+                if (r != null && path.endsWith(".mjs")) r.mimeType = "text/javascript"
+                if (r != null && path.endsWith(".wasm")) r.mimeType = "application/wasm"
+                return r
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.url.host == HOST) return false

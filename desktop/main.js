@@ -1,7 +1,10 @@
 /* Przeglądarka i Edytor Zdjęć by Paker — komputer (Electron).
    Okno pokazuje wspólny interfejs (app/). Proces główny: dostęp do plików i folderów, okna otwierania/zapisu,
    Kosz, zmiana nazwy, tapeta, otwieranie plików z Eksploratora („Otwórz za pomocą”). */
-const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session, desktopCapturer, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session, desktopCapturer, screen, protocol, net } = require('electron');
+const { pathToFileURL } = require('url');
+/* Interfejs z własnego adresu app://photo/ – działa wtedy fetch, moduły i WebAssembly (usuwanie tła). */
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -32,7 +35,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false },
   });
   win.once('ready-to-show', () => { win.show(); });
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  win.loadURL('app://photo/index.html');
   win.webContents.setWindowOpenHandler(({ url }) => { if (OK_URL.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (OK_URL.test(url)) shell.openExternal(url); });
   /* niezapisane zmiany: okno pyta interfejs, czy można zamknąć */
@@ -141,6 +144,12 @@ else {
   });
 
   app.whenReady().then(() => {
+    const root = path.join(__dirname, 'app');
+    protocol.handle('app', (req) => {
+      const u = new URL(req.url); const f = path.normalize(path.join(root, decodeURIComponent(u.pathname)));
+      if (!f.startsWith(root)) return new Response('', { status: 403 });
+      return net.fetch(pathToFileURL(f).toString());
+    });
     session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'clipboard-sanitized-write' || permission === 'clipboard-read' || permission === 'fullscreen'));
     createWindow();
   });

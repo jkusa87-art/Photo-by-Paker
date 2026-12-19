@@ -1402,6 +1402,7 @@
       anim && window.ImageDecoder ? ['frames', T('Zapisz klatki animacji'), ICO.gif, false, '', gifFrames] : null,
       ['-'],
       ['wm', T('Znak wodny…'), ICO.wm, !has, '', () => wmDlg(false)],
+      ['bg', T('Usuń tło…'), ICO.cut, !has, '', bgDlg],
       ['erase', T('Gumka do obiektów'), ICO.erase, !has, '', () => { store.set('dTool', 'erase'); setDraw(true); }],
       ['level', T('Prostuj horyzont'), ICO.level, !has, '', () => { store.set('dTool', 'level'); setDraw(true); }],
       ['persp', T('Perspektywa (wyprostuj kartkę)'), ICO.persp, !has, '', () => setPersp(true)],
@@ -1788,6 +1789,69 @@
       if (!list.length) { idx = -1; work = null; renderEmpty(); } else { idx = Math.min(idx, list.length - 1); }
       renderStrip(); show(Math.max(0, idx), true);
     };
+  }
+
+
+  /* ---------- usuwanie tła (sieć U²-Net lite, działa na urządzeniu) ---------- */
+  let bgSess = null;
+  async function bgModel() {
+    if (bgSess) return bgSess;
+    await loadScript('lib/ort.wasm.min.js');
+    const ort = window.ort;
+    ort.env.wasm.wasmPaths = new URL('lib/', location.href).href;
+    ort.env.wasm.numThreads = 1;
+    const buf = await (await fetch('lib/u2netp.onnx')).arrayBuffer();
+    bgSess = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'] });
+    return bgSess;
+  }
+  /* Maska pierwszego planu (płótno w rozmiarze zdjęcia, kanał alfa = 0..255) */
+  async function bgMask(src) {
+    const sess = await bgModel(), ort = window.ort, S = 320;
+    const c = blank(S, S), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(thumbCanvas(src, 1024), 0, 0, S, S);
+    const d = x.getImageData(0, 0, S, S).data; let mx = 1; for (let i = 0; i < d.length; i += 4) mx = Math.max(mx, d[i], d[i + 1], d[i + 2]);
+    const M = [0.485, 0.456, 0.406], SD = [0.229, 0.224, 0.225], inp = new Float32Array(3 * S * S);
+    for (let i = 0, p = 0; i < S * S; i++, p += 4) for (let k = 0; k < 3; k++) inp[k * S * S + i] = (d[p + k] / mx - M[k]) / SD[k];
+    const feeds = {}; feeds[sess.inputNames[0]] = new ort.Tensor('float32', inp, [1, 3, S, S]);
+    const out = await sess.run(feeds), m = out[sess.outputNames[0]].data;
+    let lo = Infinity, hi = -Infinity; for (let i = 0; i < S * S; i++) { lo = Math.min(lo, m[i]); hi = Math.max(hi, m[i]); }
+    const mc = blank(S, S), mx2 = mc.getContext('2d'), md = mx2.createImageData(S, S);
+    for (let i = 0; i < S * S; i++) { const v = (m[i] - lo) / (hi - lo || 1); md.data[i * 4 + 3] = Math.max(0, Math.min(255, Math.round((v - 0.05) * 1.15 * 255))); }
+    mx2.putImageData(md, 0, 0);
+    const full = blank(src.width, src.height), fx = full.getContext('2d'); fx.imageSmoothingQuality = 'high'; fx.filter = `blur(${Math.max(0.5, src.width / 1500)}px)`; fx.drawImage(mc, 0, 0, src.width, src.height);
+    return full;
+  }
+  function bgCompose(src, mask, mode, color) {
+    const fg = toCanvas(src), fx = fg.getContext('2d'); fx.globalCompositeOperation = 'destination-in'; fx.drawImage(mask, 0, 0);
+    if (mode === 'none') return fg;
+    const c = blank(src.width, src.height), x = c.getContext('2d');
+    if (mode === 'blur') { x.filter = `blur(${Math.max(4, Math.round(Math.max(src.width, src.height) / 120))}px)`; x.drawImage(src, 0, 0); x.filter = 'none'; }
+    else if (mode === 'gray') { x.filter = 'grayscale(1)'; x.drawImage(src, 0, 0); x.filter = 'none'; }
+    else { x.fillStyle = color; x.fillRect(0, 0, c.width, c.height); }
+    x.drawImage(fg, 0, 0);
+    return c;
+  }
+  async function bgDlg() {
+    if (!work) return;
+    const b = openDialog(T('Usuń tło'), `<p class="hint" id="bgs">${esc(T('Wczytywanie modelu…'))}</p>
+      <div class="seg" id="bgm"><button type="button" data-m="none" class="on">${esc(T('Przezroczyste'))}</button><button type="button" data-m="color">${esc(T('Kolor'))}</button><button type="button" data-m="blur">${esc(T('Rozmyte'))}</button><button type="button" data-m="gray">${esc(T('Szare'))}</button></div>
+      <label class="fld" id="bgcl" hidden>${esc(T('Kolor'))}<input type="color" id="bgc" value="#ffffff"></label>
+      <p class="hint">${esc(T('Najlepiej działa na zdjęciach osób, zwierząt i produktów. Zapisz jako PNG, żeby zachować przezroczystość.'))}</p>
+      <div class="row end"><button type="button" class="btn" id="bgok" disabled>${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="bgno">${esc(T('Anuluj'))}</button></div>`, 'side');
+    let mode = 'none', mask = null, small = null, smask = null, closed = false;
+    dlgClose = () => { closed = true; preview = null; draw(); };
+    $('#bgno').onclick = closeDialog;
+    const pv = () => { if (!smask) return; $('#bgcl').hidden = mode !== 'color'; preview = bgCompose(small, smask, mode, $('#bgc').value); draw(); };
+    b.querySelector('#bgm').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; mode = x.dataset.m; b.querySelectorAll('#bgm button').forEach((y) => y.classList.toggle('on', y === x)); pv(); };
+    $('#bgc').oninput = pv;
+    try {
+      busy(true);
+      mask = await bgMask(work);
+      if (closed) return;
+      small = thumbCanvas(work, 1600); smask = blank(small.width, small.height); smask.getContext('2d').drawImage(mask, 0, 0, small.width, small.height);
+      $('#bgs').textContent = T('Gotowe – wybierz tło.'); $('#bgok').disabled = false; pv();
+    } catch (e) { if (!closed) $('#bgs').textContent = T('Nie udało się uruchomić usuwania tła na tym urządzeniu.'); }
+    finally { busy(false); }
+    $('#bgok').onclick = () => { const m = mode, col = $('#bgc').value; closeDialog(); commit(bgCompose(work, mask, m, col), true); if (m === 'none') store.set('fmt', 'png'); };
   }
 
   /* ---------- zrzut ekranu ---------- */
