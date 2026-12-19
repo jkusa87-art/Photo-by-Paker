@@ -21,17 +21,97 @@
     "appId": "io.github.jkusa87art.photo",
     "productName": "Photo by Paker",
     "executableName": "Photo by Paker",
-    "files": ["main.js", "preload.js", "app/**/*", "icon.png"],
-    "win": { "target": "dir", "icon": "build/icon.ico" },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "icon.png"
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.ico"
+    },
     "linux": {
-      "target": ["AppImage"], "icon": "icon.png", "category": "Graphics", "artifactName": "Photo-Linux.${ext}",
-      "mimeTypes": ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/x-icon", "image/avif", "image/svg+xml"]
+      "target": [
+        "AppImage"
+      ],
+      "icon": "icon.png",
+      "category": "Graphics",
+      "artifactName": "Photo-Linux.${ext}",
+      "mimeTypes": [
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "image/bmp",
+        "image/x-icon",
+        "image/avif",
+        "image/svg+xml"
+      ]
     },
     "mac": {
-      "target": ["dmg"], "icon": "icon.png", "category": "public.app-category.photography", "artifactName": "Photo-macOS-${arch}.${ext}"
+      "target": [
+        "dmg"
+      ],
+      "icon": "icon.png",
+      "category": "public.app-category.photography",
+      "artifactName": "Photo-macOS-${arch}.${ext}"
     },
     "fileAssociations": [
-      { "ext": ["jpg", "jpeg", "jfif", "png", "gif", "webp", "bmp", "ico", "avif", "svg"], "name": "Image", "role": "Viewer" }
+      {
+        "ext": "jpg",
+        "name": "JPG image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "jpeg",
+        "name": "JPEG image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "jfif",
+        "name": "JFIF image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "png",
+        "name": "PNG image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "gif",
+        "name": "GIF image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "webp",
+        "name": "WEBP image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "bmp",
+        "name": "BMP image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "ico",
+        "name": "ICO image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "avif",
+        "name": "AVIF image",
+        "role": "Viewer"
+      },
+      {
+        "ext": "svg",
+        "name": "SVG image",
+        "role": "Viewer"
+      }
     ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jkusa87-art/Photo-by-Paker.git"
   }
 }

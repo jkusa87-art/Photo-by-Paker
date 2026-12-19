@@ -19,7 +19,7 @@ function tr(k) { const I = i18n(); return I ? I.translator(curLang || I.pick('',
 /* plik podany przy uruchomieniu (dwuklik w Eksploratorze, „Otwórz za pomocą”) */
 function argFile(argv) {
   for (const a of argv.slice(app.isPackaged ? 1 : 2)) {
-    if (!a || a.startsWith('-')) continue;
+    if (!a || a.startsWith('-') || path.resolve(a) === app.getAppPath()) continue;
     try { const p = path.resolve(a); const st = fs.statSync(p); if (st.isFile() && isImg(p)) return p; if (st.isDirectory()) return p; } catch { /* to nie plik */ }
   }
   return null;

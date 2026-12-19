@@ -72,7 +72,7 @@
   let work = null; // płótno z bieżącym (edytowanym) obrazem
   let srcBlob = null, srcBytes = null, meta = null; // oryginalny plik, EXIF
   let animUrl = ''; // animowany GIF/WebP pokazywany jako <img>, dopóki nie ma zmian
-  let dirty = false;
+  let dirty = false, clean = null; // clean = stan zgodny z plikiem na dysku
   let hist = [], redo = [];
   let zoom = 0; // 0 = dopasuj do okna
   let panX = 0, panY = 0;
@@ -203,7 +203,7 @@
       let pre = decoded.get(it);
       if (!pre) pre = await loadItem(it);
       if (seq !== loadSeq) return;
-      work = toCanvas(pre.img); srcBlob = pre.blob; srcBytes = pre.bytes; meta = pre.meta;
+      work = toCanvas(pre.img); clean = work; srcBlob = pre.blob; srcBytes = pre.bytes; meta = pre.meta;
       it.w = work.width; it.h = work.height; if (!it.size) it.size = srcBlob.size;
       if (pre.anim) { animUrl = URL.createObjectURL(srcBlob); animEl.src = animUrl; }
       addRecent(it);
@@ -270,6 +270,8 @@
   async function openPath(p) {
     if (!D) return;
     const files = (await D.listDir(p)) || [];
+    const st = await D.stat(p);
+    if (st && st.dir) return setList(files.map(fromDesk), 0);
     const i = files.findIndex((f) => f.path === p);
     if (i < 0) return setList([fromDesk({ path: p, name: C.baseName(p) })], 0);
     return setList(files.map(fromDesk), i);
@@ -552,13 +554,13 @@
     redo = [];
   }
   function commit(next, keepSel) {
-    snapshot(); work = next; dirty = true;
+    snapshot(); work = next; dirty = work !== clean;
     if (!keepSel) sel = null;
     if (zoom === 0) { panX = panY = 0; }
     draw(); renderStatus(); updateButtons(); renderCropBar();
   }
-  function undo() { if (!hist.length) return; redo.push(work); work = hist.pop(); dirty = hist.length > 0 || dirty; sel = null; draw(); renderStatus(); updateButtons(); }
-  function redoIt() { if (!redo.length) return; hist.push(work); work = redo.pop(); dirty = true; sel = null; draw(); renderStatus(); updateButtons(); }
+  function undo() { if (!hist.length) return; redo.push(work); work = hist.pop(); dirty = work !== clean; sel = null; draw(); renderStatus(); updateButtons(); }
+  function redoIt() { if (!redo.length) return; hist.push(work); work = redo.pop(); dirty = work !== clean; sel = null; draw(); renderStatus(); updateButtons(); }
   function blank(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
   /* ====================== edycja ====================== */
@@ -829,7 +831,7 @@
         busy(true); const data = await encode(work, f, q);
         if (it.path) await D.write(it.path, data);
         else { const w = await it.handle.createWritable(); await w.write(data); await w.close(); }
-        it.size = data.length; dirty = false; it.blob = null; decoded.delete(it); thumbCache.delete(it);
+        it.size = data.length; dirty = false; clean = work; it.blob = null; decoded.delete(it); thumbCache.delete(it);
         renderStatus(); renderStrip(); toast(T('Zapisano „{n}”.', { n: it.name }));
         return true;
       } catch (e) { toast(T('Nie udało się zapisać pliku.')); return false; }
@@ -878,20 +880,20 @@
     }
     if (android) {
       const r = await call('save', name, mime, b64(data));
-      if (r && r.ok) { if (makeCurrent) dirty = false; renderStatus(); toast(T('Zapisano w Galerii: Obrazy/Paker/{n}', { n: r.name || name })); return true; }
+      if (r && r.ok) { if (makeCurrent) { dirty = false; clean = work; } renderStatus(); toast(T('Zapisano w Galerii: Obrazy/Paker/{n}', { n: r.name || name })); return true; }
       toast(T('Nie udało się zapisać pliku.')); return false;
     }
     if (window.showSaveFilePicker) {
       try {
         const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: fmt.toUpperCase(), accept: { [mime]: ['.' + fmt] } }] });
         const w = await h.createWritable(); await w.write(data); await w.close();
-        if (makeCurrent) { dirty = false; it.name = h.name; it.handle = h; it.file = null; it.blob = null; it.size = data.length; renderStatus(); }
+        if (makeCurrent) { dirty = false; clean = work; it.name = h.name; it.handle = h; it.file = null; it.blob = null; it.size = data.length; renderStatus(); }
         toast(T('Zapisano „{n}”.', { n: h.name }));
         return true;
       } catch (e) { if (e && e.name === 'AbortError') return false; }
     }
     download(name, new Blob([data], { type: mime }));
-    if (makeCurrent) { dirty = false; renderStatus(); }
+    if (makeCurrent) { dirty = false; clean = work; renderStatus(); }
     return true;
   }
   function download(name, blob) {
@@ -914,7 +916,7 @@
     if (!blob) return false;
     const name = T('Schowek') + '.png';
     await setList([{ name, blob, size: blob.size }], 0);
-    dirty = true; renderStatus();
+    clean = null; dirty = true; renderStatus();
     return true;
   }
   async function pasteImg() {
