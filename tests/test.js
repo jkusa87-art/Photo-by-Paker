@@ -86,3 +86,20 @@ assert.strictEqual(C.datePattern('RRRR-MM-DD_GGmmSS', new Date(2026, 6, 4, 9, 5,
   assert(d[0] > d[2] && d[0] > 140, 'kolorowanie ab');
 }
 console.log('Testy 1.6.0 OK'); console.log('Testy 1.8.0 OK');
+{
+  assert.deepStrictEqual(C.easter(2026), [4, 5]); assert.deepStrictEqual(C.easter(2027), [3, 28]); assert.deepStrictEqual(C.easter(2024), [3, 31]);
+  const h = C.plHolidays(2026); assert(h.has('4-6') && h.has('6-4') && h.has('5-24') && h.has('12-24') && h.has('11-11') && !h.has('4-7'), 'święta 2026');
+  const g = C.monthGrid(2026, 2); assert.strictEqual(g[0][6], 1); assert.strictEqual(g.flat().filter(Boolean).length, 28);
+  // panorama: dwa wycinki jednego szumu
+  const W = 400, H = 200, big = new Uint8ClampedArray(W * H * 4); let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const base = new Float32Array((W / 8) * (H / 8)).map(() => rnd() * 255);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = base[Math.floor(y / 8) * (W / 8) + Math.floor(x / 8)], p = (y * W + x) * 4; big[p] = big[p + 1] = big[p + 2] = v; big[p + 3] = 255; }
+  const crop = (x0, y0, w, h) => { const o = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) o.set(big.subarray(((y + y0) * W + x0) * 4, ((y + y0) * W + x0 + w) * 4), y * w * 4); return o; };
+  const A = crop(0, 10, 240, 160), B = crop(150, 4, 240, 160), r = C.findOffset(A, 240, 160, B, 240, 160, 'pano');
+  assert(Math.abs(r.dx - 150) <= 1 && Math.abs(r.dy + 6) <= 1, 'panorama ' + JSON.stringify(r));
+  const r2 = C.findOffset(A, 240, 160, crop(3, 12, 240, 160), 240, 160, 'align'); assert(Math.abs(r2.dx - 3) <= 1 && Math.abs(r2.dy - 2) <= 1, 'wyrównanie ' + JSON.stringify(r2));
+  // HDR: ciemne + jasne → wynik pośredni
+  const dk = new Uint8ClampedArray(64 * 64 * 4).fill(30), lt = new Uint8ClampedArray(64 * 64 * 4).fill(230), f = C.fuse([dk, lt], 64, 64);
+  assert(f[0] > 60 && f[0] < 200 && f[3] === 255, 'hdr ' + f[0]);
+}
+console.log('Testy 1.9.0 OK');

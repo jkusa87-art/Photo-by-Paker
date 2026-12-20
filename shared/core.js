@@ -635,8 +635,110 @@
     }
   }
 
+
+  /* ---------- 1.9.0: kalendarz ---------- */
+  function easter(y) { // algorytm Meeusa/Jonesa/Butchera
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return [mo, da];
+  }
+  /* Polskie dni wolne od pracy: klucze "M-D" */
+  function plHolidays(y) {
+    const r = new Set(['1-1', '1-6', '5-1', '5-3', '8-15', '11-1', '11-11', '12-25', '12-26']); if (y >= 2025) r.add('12-24');
+    const [m, d] = easter(y), e = Date.UTC(y, m - 1, d), add = (n) => { const t = new Date(e + n * 864e5); r.add(t.getUTCMonth() + 1 + '-' + t.getUTCDate()); };
+    add(0); add(1); add(49); add(60); return r;
+  }
+  /* Siatka miesiąca od poniedziałku: tablica tygodni, puste pola = 0 */
+  function monthGrid(y, m) {
+    const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, n = new Date(Date.UTC(y, m, 0)).getUTCDate(), cells = [];
+    for (let i = 0; i < first; i++) cells.push(0); for (let d = 1; d <= n; d++) cells.push(d); while (cells.length % 7) cells.push(0);
+    const w = []; for (let i = 0; i < cells.length; i += 7) w.push(cells.slice(i, i + 7)); return w;
+  }
+
+  /* ---------- 1.9.0: panorama i HDR ---------- */
+  /* Szara wersja obrazu RGBA, zmniejszona do szerokości tw */
+  function grayDown(d, w, h, tw) {
+    const k = Math.min(1, tw / w), W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k)), g = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const x0 = Math.floor(x / k), y0 = Math.floor(y / k), x1 = Math.min(w, Math.floor((x + 1) / k)), y1 = Math.min(h, Math.floor((y + 1) / k)); let s = 0, n = 0;
+      for (let yy = y0; yy < Math.max(y0 + 1, y1); yy++) for (let xx = x0; xx < Math.max(x0 + 1, x1); xx++) { const p = (yy * w + xx) * 4; s += 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]; n++; }
+      g[y * W + x] = s / n;
+    }
+    return { g, w: W, h: H, k };
+  }
+  /* Znormalizowana korelacja (na gradientach) obrazu B przesuniętego o (dx,dy) względem A */
+  function ncc(A, B, dx, dy) {
+    const x0 = Math.max(0, dx), y0 = Math.max(0, dy), x1 = Math.min(A.w, B.w + dx), y1 = Math.min(A.h, B.h + dy);
+    if (x1 - x0 < 8 || y1 - y0 < 8) return -2;
+    let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, n = 0;
+    for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) { const a = A.g[y * A.w + x], b = B.g[(y - dy) * B.w + (x - dx)]; sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b; n++; }
+    const va = saa - (sa * sa) / n, vb = sbb - (sb * sb) / n; if (va <= 1e-6 || vb <= 1e-6) return -2;
+    return (sab - (sa * sb) / n) / Math.sqrt(va * vb);
+  }
+  function grad(G) { const o = new Float32Array(G.w * G.h); for (let y = 1; y < G.h - 1; y++) for (let x = 1; x < G.w - 1; x++) { const i = y * G.w + x; o[i] = Math.abs(G.g[i + 1] - G.g[i - 1]) + Math.abs(G.g[i + G.w] - G.g[i - G.w]); } return { g: o, w: G.w, h: G.h, k: G.k }; }
+  /* Przesunięcie zdjęcia B względem A (w pikselach A). mode 'pano': B na prawo z zakładką 10–80 %; 'align': małe przesunięcie */
+  function findOffset(da, wa, ha, db, wb, hb, mode) {
+    const best = (A, B, xs, ys) => { let bx = 0, by = 0, bs = -3; for (const dy of ys) for (const dx of xs) { const s = ncc(A, B, dx, dy); if (s > bs) { bs = s; bx = dx; by = dy; } } return [bx, by, bs]; };
+    const range = (a, b, st) => { const r = []; for (let v = Math.round(a); v <= Math.round(b); v += st) r.push(v); return r; };
+    const A0 = grad(grayDown(da, wa, ha, 160)), B0 = grad(grayDown(db, wb, hb, 160 * (wb / wa)));
+    let r;
+    if (mode === 'pano') r = best(A0, B0, range(A0.w * 0.2, A0.w * 0.9, 1), range(-A0.h * 0.12, A0.h * 0.12, 1));
+    else r = best(A0, B0, range(-A0.w * 0.06, A0.w * 0.06, 1), range(-A0.h * 0.06, A0.h * 0.06, 1));
+    const A1 = grad(grayDown(da, wa, ha, 640)), B1 = grad(grayDown(db, wb, hb, 640 * (wb / wa))), f = A1.w / A0.w;
+    const r2 = best(A1, B1, range(r[0] * f - f - 1, r[0] * f + f + 1, 1), range(r[1] * f - f - 1, r[1] * f + f + 1, 1));
+    return { dx: Math.round(r2[0] / A1.k), dy: Math.round(r2[1] / A1.k), score: r2[2] };
+  }
+  /* Piramidy do łączenia ekspozycji (Mertens i in.) */
+  function down2(a, w, h, ch) {
+    const W = Math.ceil(w / 2), H = Math.ceil(h / 2), o = new Float32Array(W * H * ch), K = [1, 4, 6, 4, 1];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < ch; c++) {
+      let s = 0, n = 0; for (let j = -2; j <= 2; j++) { const yy = Math.min(h - 1, Math.max(0, 2 * y + j)); for (let i = -2; i <= 2; i++) { const xx = Math.min(w - 1, Math.max(0, 2 * x + i)), k = K[i + 2] * K[j + 2]; s += a[(yy * w + xx) * ch + c] * k; n += k; } }
+      o[(y * W + x) * ch + c] = s / n;
+    }
+    return o;
+  }
+  function up2(a, W, H, w, h, ch) { // z (W,H) do (w,h), dwuliniowo
+    const o = new Float32Array(w * h * ch);
+    for (let y = 0; y < h; y++) { const fy = Math.min(H - 1, Math.max(0, (y - 0.5) / 2)), y0 = Math.floor(fy), y1 = Math.min(H - 1, y0 + 1), ty = fy - y0;
+      for (let x = 0; x < w; x++) { const fx = Math.min(W - 1, Math.max(0, (x - 0.5) / 2)), x0 = Math.floor(fx), x1 = Math.min(W - 1, x0 + 1), tx = fx - x0;
+        for (let c = 0; c < ch; c++) o[(y * w + x) * ch + c] = (a[(y0 * W + x0) * ch + c] * (1 - tx) + a[(y0 * W + x1) * ch + c] * tx) * (1 - ty) + (a[(y1 * W + x0) * ch + c] * (1 - tx) + a[(y1 * W + x1) * ch + c] * tx) * ty; } }
+    return o;
+  }
+  /* Łączy zdjęcia o różnej ekspozycji (RGBA, ten sam rozmiar) w jedno – exposure fusion */
+  function fuse(imgs, w, h) {
+    const N = imgs.length, wts = [], L = Math.max(1, Math.min(8, Math.floor(Math.log2(Math.min(w, h))) - 2));
+    for (const d of imgs) {
+      const g = new Float32Array(w * h), wt = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) g[i] = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x, r = d[i * 4] / 255, gg = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255, m = (r + gg + b) / 3;
+        const lap = x > 0 && y > 0 && x < w - 1 && y < h - 1 ? Math.abs(4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w]) : 0;
+        const sat = Math.sqrt(((r - m) ** 2 + (gg - m) ** 2 + (b - m) ** 2) / 3);
+        const ex = Math.exp(-((r - 0.5) ** 2) / 0.08) * Math.exp(-((gg - 0.5) ** 2) / 0.08) * Math.exp(-((b - 0.5) ** 2) / 0.08);
+        wt[i] = (lap + 0.02) * (sat + 0.05) * (ex + 1e-4);
+      }
+      wts.push(wt);
+    }
+    for (let i = 0; i < w * h; i++) { let s = 0; for (let n = 0; n < N; n++) s += wts[n][i]; for (let n = 0; n < N; n++) wts[n][i] /= s || 1; }
+    let res = null; const sizes = [[w, h]]; for (let l = 1; l < L; l++) { const [pw, ph] = sizes[l - 1]; sizes.push([Math.ceil(pw / 2), Math.ceil(ph / 2)]); }
+    for (let n = 0; n < N; n++) {
+      let im = new Float32Array(w * h * 3); for (let i = 0; i < w * h; i++) { im[i * 3] = imgs[n][i * 4]; im[i * 3 + 1] = imgs[n][i * 4 + 1]; im[i * 3 + 2] = imgs[n][i * 4 + 2]; }
+      let wt = wts[n]; const gp = [im], wp = [wt];
+      for (let l = 1; l < L; l++) { gp.push(down2(gp[l - 1], ...sizes[l - 1], 3)); wp.push(down2(wp[l - 1], ...sizes[l - 1], 1)); }
+      if (!res) res = sizes.map(([a, b]) => new Float32Array(a * b * 3));
+      for (let l = 0; l < L; l++) {
+        const [a, b] = sizes[l], lap = l < L - 1 ? up2(gp[l + 1], ...sizes[l + 1], a, b, 3) : null, g = gp[l], ww = wp[l], R = res[l];
+        for (let i = 0; i < a * b; i++) for (let c = 0; c < 3; c++) R[i * 3 + c] += ww[i] * (g[i * 3 + c] - (lap ? lap[i * 3 + c] : 0));
+      }
+    }
+    let cur = res[L - 1];
+    for (let l = L - 2; l >= 0; l--) { const u = up2(cur, ...sizes[l + 1], ...sizes[l], 3); for (let i = 0; i < u.length; i++) u[i] += res[l][i]; cur = u; }
+    const out = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) { out[i * 4] = cur[i * 3]; out[i * 4 + 1] = cur[i * 3 + 1]; out[i * 4 + 2] = cur[i * 3 + 2]; out[i * 4 + 3] = 255; }
+    return out;
+  }
+
   /* Histogram jasności (256 wartości) */
   function histogram(d) { const h = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) h[(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0]++; return h; }
 
-  return { rgb2lab, lab2rgb, applyAb, setExifText, exifText, stripMeta, datePattern, curveLut, levelsLut, wbGains, applyLuts, palette, hex, denoise, EXT, RAW, rawPreview, tiffInfo, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
+  return { easter, plHolidays, monthGrid, findOffset, fuse, rgb2lab, lab2rgb, applyAb, setExifText, exifText, stripMeta, datePattern, curveLut, levelsLut, wbGains, applyLuts, palette, hex, denoise, EXT, RAW, rawPreview, tiffInfo, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
 });

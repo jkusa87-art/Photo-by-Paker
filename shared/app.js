@@ -1462,6 +1462,10 @@
       ['pdf', T('Zdjęcia → PDF…'), ICO.pdf, false, '', pdfDlg],
       ['pdf2', T('PDF → zdjęcia…'), ICO.pdf, false, '', pdf2imgDlg],
       ['collage', T('Kolaż…'), ICO.collage, false, '', collageDlg],
+      ['calendar', T('Kalendarz ze zdjęć…'), ICO.date, false, '', calendarDlg],
+      ['card', T('Kartka z życzeniami…'), ICO.meme, !has, '', cardDlg],
+      ['pano', T('Panorama…'), ICO.fit, false, '', panoDlg],
+      ['hdr', T('HDR z kilku ekspozycji…'), ICO.adjust, false, '', hdrDlg],
       ['gif', T('GIF z kilku zdjęć…'), ICO.gif, false, '', gifDlg],
       anim && window.ImageDecoder ? ['frames', T('Zapisz klatki animacji'), ICO.gif, false, '', gifFrames] : null,
       ['-'],
@@ -2729,6 +2733,183 @@
       catch (e) { if (!closed) $('#cst').textContent = T('Nie udało się uruchomić tej funkcji na tym urządzeniu.'); }
       finally { busy(false); }
     })();
+  }
+
+
+  /* ====================== 1.9.0: kalendarz, kartki, panorama, HDR ====================== */
+  const FONT = '"Segoe UI", system-ui, sans-serif', SCRIPT = '"Segoe Script", "Brush Script MT", "Comic Sans MS", cursive';
+  function fitImg(x, im, X, Y, W, H, cover) { const s2 = cover ? Math.max(W / im.width, H / im.height) : Math.min(W / im.width, H / im.height), dw = im.width * s2, dh = im.height * s2; x.save(); x.beginPath(); x.rect(X, Y, W, H); x.clip(); x.imageSmoothingQuality = 'high'; x.drawImage(im, X + (W - dw) / 2, Y + (H - dh) / 2, dw, dh); x.restore(); }
+
+  /* ---------- kalendarz ---------- */
+  function calendarPage(PW, PH, img, y, m, o) {
+    const c = blank(PW, PH), x = c.getContext('2d'), M = PW * 0.05, acc = o.color;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, PW, PH);
+    const land = PW > PH, photoH = land ? PH - 2 * M : PH * 0.55, photoW = land ? PW * 0.55 : PW - 2 * M;
+    if (img) fitImg(x, img, M, M, photoW, photoH, true); else { x.fillStyle = '#eee'; x.fillRect(M, M, photoW, photoH); }
+    const gx = land ? M * 2 + photoW : M, gy = land ? M : M * 1.6 + photoH, gw = land ? PW - gx - M : PW - 2 * M, gh = PH - gy - M;
+    const mName = new Intl.DateTimeFormat(LANG, { month: 'long' }).format(new Date(Date.UTC(y, m - 1, 15)));
+    x.fillStyle = acc; x.textBaseline = 'alphabetic'; x.font = `700 ${gh * 0.1}px ${FONT}`; x.fillText(mName.charAt(0).toUpperCase() + mName.slice(1), gx, gy + gh * 0.1);
+    x.fillStyle = '#888'; x.font = `400 ${gh * 0.06}px ${FONT}`; x.textAlign = 'right'; x.fillText(String(y), gx + gw, gy + gh * 0.1); x.textAlign = 'left';
+    const wk = C.monthGrid(y, m), hol = o.holidays ? C.plHolidays(y) : new Set(), top = gy + gh * 0.17, rowH = (gh - (top - gy)) / (wk.length + 1), cw = gw / 7;
+    const wd = new Intl.DateTimeFormat(LANG, { weekday: 'short' });
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let i = 0; i < 7; i++) { x.fillStyle = i === 6 ? '#d33' : '#777'; x.font = `600 ${rowH * 0.32}px ${FONT}`; x.fillText(wd.format(new Date(Date.UTC(2024, 0, 1 + i))).replace('.', ''), gx + cw * (i + 0.5), top + rowH * 0.5); }
+    x.strokeStyle = '#ddd'; x.lineWidth = Math.max(1, PW / 1200); x.beginPath(); x.moveTo(gx, top + rowH); x.lineTo(gx + gw, top + rowH); x.stroke();
+    wk.forEach((w, r) => w.forEach((d, i) => { if (!d) return; const red = i === 6 || hol.has(m + '-' + d); x.fillStyle = red ? '#d33' : '#222'; x.font = `${red ? 700 : 500} ${rowH * 0.42}px ${FONT}`; x.fillText(String(d), gx + cw * (i + 0.5), top + rowH * (r + 1.5)); }));
+    x.textAlign = 'left'; return c;
+  }
+  function calendarDlg() {
+    let files = list.slice(); const now = new Date(), y0 = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear();
+    const src = srcRow(() => files, (r) => { files = r; });
+    const b = openDialog(T('Kalendarz ze zdjęć'), `${src.html}
+      <div class="grid2"><label class="fld">${esc(T('Rok'))}<input type="number" id="cy" min="1900" max="2200" value="${y0}"></label>
+      <label class="fld">${esc(T('Pierwszy miesiąc'))}<select id="cm">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${esc(new Intl.DateTimeFormat(LANG, { month: 'long' }).format(new Date(Date.UTC(2024, i, 15))))}</option>`).join('')}</select></label></div>
+      <div class="grid2"><label class="fld">${esc(T('Orientacja'))}<select id="co"><option value="0">${esc(T('Pionowo'))}</option><option value="1">${esc(T('Poziomo'))}</option></select></label>
+      <label class="fld">${esc(T('Kolor'))}<input type="color" id="cc" value="#e8590c"></label></div>
+      <label class="chk"><input type="checkbox" id="ch"${LANG === 'pl' ? ' checked' : ''}> ${esc(T('Zaznacz polskie święta na czerwono'))}</label>
+      <canvas id="cpv" class="pv"></canvas>
+      <p class="hint">${esc(T('12 stron A4 w jednym PDF – jedno zdjęcie na miesiąc, kolejno z listy.'))}</p>
+      <div class="row end"><button type="button" class="btn" id="cok3">${esc(T('Utwórz PDF'))}</button><button type="button" class="btn off" id="cno3">${esc(T('Anuluj'))}</button></div>`, 'wide');
+    const opts = () => ({ y: +$('#cy').value || y0, m: +$('#cm').value, land: $('#co').value === '1', color: $('#cc').value, holidays: $('#ch').checked });
+    let pimg = null;
+    const pv = async () => { const o = opts(), cv2 = $('#cpv'); if (!cv2) return; if (!pimg && files.length) { try { pimg = thumbCanvas(await canvasOf(files[0]), 600); } catch (e) { /* brak */ } } const pw = o.land ? 420 : 297, ph = o.land ? 297 : 420; cv2.width = pw; cv2.height = ph; cv2.getContext('2d').drawImage(calendarPage(pw * 2, ph * 2, pimg, o.y, o.m, o), 0, 0, pw, ph); };
+    src.bind(b, () => { $('#cok3').disabled = !files.length; pimg = null; pv(); });
+    ['#cy', '#cm', '#co', '#cc', '#ch'].forEach((q) => { $(q).oninput = pv; $(q).onchange = pv; });
+    $('#cno3').onclick = closeDialog;
+    $('#cok3').onclick = async () => {
+      const o = opts(), DPI = 200, mm = (v) => Math.round((v / 25.4) * DPI), PW = mm(o.land ? 297 : 210), PH = mm(o.land ? 210 : 297), pages = [], bar = progress(b); $('#cok3').disabled = true;
+      for (let i = 0; i < 12; i++) {
+        const mm2 = ((o.m - 1 + i) % 12) + 1, yy = o.y + Math.floor((o.m - 1 + i) / 12); bar(i / 12, String(mm2) + '/' + yy);
+        let im = null; if (files.length) { try { im = thumbCanvas(await canvasOf(files[i % files.length]), Math.max(PW, PH)); } catch (e) { /* brak */ } }
+        const pg = calendarPage(PW, PH, im, yy, mm2, o); pages.push({ jpg: await encode(pg, 'jpg', 0.9), w: PW, h: PH }); await nextFrame();
+      }
+      closeDialog(); await writeOut(T('Kalendarz') + ' ' + o.y + '.pdf', 'pdf', C.pdf(pages, { page: 'a4', landscape: o.land, margin: 0 }), false);
+    };
+    pv();
+  }
+
+  /* ---------- kartki z życzeniami ---------- */
+  const CARDS = [
+    ['bday', 'Urodziny', 'Wszystkiego najlepszego!', 'Dużo zdrowia, radości i spełnienia marzeń!', ['#ff9a9e', '#fad0c4'], '#c2185b', '🎈🎂🎁🎉'],
+    ['xmas', 'Boże Narodzenie', 'Wesołych Świąt!', 'Zdrowych, spokojnych i radosnych Świąt Bożego Narodzenia.', ['#0b3d2e', '#14532d'], '#fde68a', '❄️⭐🎄✨'],
+    ['easter', 'Wielkanoc', 'Wesołych Świąt Wielkanocnych!', 'Smacznego jajka, mokrego dyngusa i wiosennej radości!', ['#fef9c3', '#d9f99d'], '#4d7c0f', '🐣🌷🥚🌼'],
+    ['ny', 'Nowy Rok', 'Szczęśliwego Nowego Roku!', 'Niech nadchodzący rok będzie pełen sukcesów i dobrych chwil.', ['#0f172a', '#312e81'], '#fbbf24', '🎆✨🥂🎇'],
+    ['wedding', 'Ślub', 'Wszystkiego dobrego na nowej drodze życia!', 'Miłości, szczęścia i wzajemnego zrozumienia każdego dnia.', ['#fdf2f8', '#fce7f3'], '#9d174d', '💍🤍🌸💐'],
+    ['invite', 'Zaproszenie', 'Zapraszamy!', 'Serdecznie zapraszamy na nasze spotkanie. Data: … Miejsce: …', ['#e0f2fe', '#bae6fd'], '#0369a1', '🎊🎈✨🎉'],
+    ['thanks', 'Podziękowanie', 'Dziękujemy!', 'Z całego serca dziękujemy za Waszą obecność i życzliwość.', ['#fff7ed', '#ffedd5'], '#c2410c', '💐🌻💛🌸'],
+  ];
+  function cardRender(img, t, title, msg, fmt, k) {
+    const [W, H] = { post: [1800, 1200], square: [1600, 1600], a6: [1240, 1748] }[fmt].map((v) => Math.round(v * k)), c = blank(W, H), x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, t[4][0]); g.addColorStop(1, t[4][1]); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const em = [...t[6]].filter((ch) => ch.trim() && ch !== '\ufe0f'); let sd = 3; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    x.globalAlpha = 0.35; x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let i = 0; i < 26; i++) { const sz = (0.03 + rnd() * 0.04) * Math.min(W, H); x.font = `${sz}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`; const ex = rnd() * W, ey = rnd() * H; x.fillText(em[i % em.length], ex, ey); }
+    x.globalAlpha = 1;
+    const land = W > H, M = Math.min(W, H) * 0.06, pw = land ? W * 0.52 : W - 2 * M, ph = land ? H - 2 * M : H * 0.55, b2 = M * 0.25;
+    x.save(); x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = M * 0.4; x.shadowOffsetY = M * 0.1; x.fillStyle = '#fff'; x.fillRect(M - b2, M - b2, pw + 2 * b2, ph + 2 * b2); x.restore();
+    if (img) fitImg(x, img, M, M, pw, ph, true);
+    const tx = land ? M * 2 + pw : M, ty = land ? M : M * 1.5 + ph, tw = land ? W - tx - M : W - 2 * M, th = H - ty - M, cx = tx + tw / 2;
+    const wrap = (txt, font, maxW) => { x.font = font; const out = []; for (const para of txt.split('\n')) { let ln = ''; for (const w of para.split(/\s+/)) { const tt = ln ? ln + ' ' + w : w; if (x.measureText(tt).width > maxW && ln) { out.push(ln); ln = w; } else ln = tt; } out.push(ln); } return out; };
+    let fs = th * 0.16, tl; do { tl = wrap(title, `700 ${fs}px ${SCRIPT}`, tw); fs *= 0.92; } while (tl.length * fs * 1.2 > th * 0.5 && fs > 8);
+    fs /= 0.92; const ms = Math.min(fs * 0.45, th * 0.075), ml = wrap(msg, `400 ${ms}px ${FONT}`, tw * 0.95);
+    const total = tl.length * fs * 1.2 + ml.length * ms * 1.45 + ms; let yy = ty + (th - total) / 2 + fs * 0.6;
+    x.fillStyle = t[5]; x.font = `700 ${fs}px ${SCRIPT}`; for (const l of tl) { x.fillText(l, cx, yy); yy += fs * 1.2; }
+    yy += ms * 0.6; x.fillStyle = /#0|#1|#3/.test(t[4][0]) ? '#f8fafc' : '#334155'; x.font = `400 ${ms}px ${FONT}`; for (const l of ml) { x.fillText(l, cx, yy); yy += ms * 1.45; }
+    x.textAlign = 'left'; x.textBaseline = 'alphabetic'; return c;
+  }
+  function cardDlg() {
+    if (!work) return;
+    const b = openDialog(T('Kartka z życzeniami'), `<div class="presets2" id="cdt">${CARDS.map((t, i) => `<button type="button" data-i="${i}"${i ? '' : ' class="on"'}><span>${t[6].slice(0, 2)}</span><span>${esc(T(t[1]))}</span></button>`).join('')}</div>
+      <label class="fld">${esc(T('Tytuł'))}<input type="text" id="cdh"></label>
+      <label class="fld">${esc(T('Życzenia'))}<textarea id="cdm" rows="3"></textarea></label>
+      <label class="fld">${esc(T('Format'))}<select id="cdf"><option value="post">${esc(T('Pocztówka 15 × 10 cm (poziomo)'))}</option><option value="a6">${esc(T('Kartka A6 (pionowo)'))}</option><option value="square">${esc(T('Kwadrat (do wysłania w komunikatorze)'))}</option></select></label>
+      <canvas id="cdpv" class="pv"></canvas>
+      <div class="row end"><button type="button" class="btn" id="cdok">${esc(T('Utwórz kartkę'))}</button><button type="button" class="btn off" id="cdno">${esc(T('Anuluj'))}</button></div>`, 'wide');
+    let ti = 0; const small = thumbCanvas(work, 700);
+    const setT = () => { $('#cdh').value = T(CARDS[ti][2]); $('#cdm').value = T(CARDS[ti][3]); };
+    const pv = () => { const c = cardRender(small, CARDS[ti], $('#cdh').value, $('#cdm').value, $('#cdf').value, 0.3), cv2 = $('#cdpv'); cv2.width = c.width; cv2.height = c.height; cv2.getContext('2d').drawImage(c, 0, 0); };
+    b.querySelector('#cdt').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; ti = +x.dataset.i; b.querySelectorAll('#cdt button').forEach((y) => y.classList.toggle('on', y === x)); setT(); pv(); };
+    $('#cdh').oninput = pv; $('#cdm').oninput = pv; $('#cdf').onchange = pv;
+    $('#cdno').onclick = closeDialog;
+    $('#cdok').onclick = async () => { const c = cardRender(work, CARDS[ti], $('#cdh').value, $('#cdm').value, $('#cdf').value, 1); closeDialog(); await openCanvas(c, T('Kartka') + '.jpg'); };
+    setT(); pv();
+  }
+
+  /* ---------- panorama ---------- */
+  async function stitch(cans, onp) {
+    const H0 = Math.min(1600, ...cans.map((c) => c.height)), ims = cans.map((c) => (c.height > H0 ? resample(c, Math.round((c.width * H0) / c.height), H0) : c));
+    const data = ims.map((c) => c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height));
+    const pos = [[0, 0]], gains = [1];
+    for (let i = 1; i < ims.length; i++) {
+      onp(i / ims.length * 0.8, T('Dopasowywanie zdjęć {a} i {b}…', { a: i, b: i + 1 })); await nextFrame();
+      const a = data[i - 1], bb = data[i], r = C.findOffset(a.data, a.width, a.height, bb.data, bb.width, bb.height, 'pano');
+      if (r.score < 0.25) throw new Error('nomatch');
+      pos.push([pos[i - 1][0] + r.dx, pos[i - 1][1] + r.dy]);
+      // wyrównanie jasności w zakładce
+      let sa = 0, sb = 0; for (let y = Math.max(0, r.dy); y < Math.min(a.height, bb.height + r.dy); y += 4) for (let x = r.dx; x < a.width; x += 4) { const p = (y * a.width + x) * 4, q = ((y - r.dy) * bb.width + (x - r.dx)) * 4; sa += a.data[p] + a.data[p + 1] + a.data[p + 2]; sb += bb.data[q] + bb.data[q + 1] + bb.data[q + 2]; }
+      gains.push(gains[i - 1] * (sb ? sa / sb : 1));
+    }
+    const minY = Math.min(...pos.map((p) => p[1])), maxY = Math.max(...pos.map((p, i) => p[1] + ims[i].height)), W = pos[pos.length - 1][0] + ims[ims.length - 1].width, H = maxY - minY;
+    const top = Math.max(...pos.map((p) => p[1])) - minY, bot = Math.min(...pos.map((p, i) => p[1] + ims[i].height)) - minY;
+    const acc = new Float32Array(W * H * 3), wsum = new Float32Array(W * H);
+    for (let i = 0; i < ims.length; i++) {
+      onp(0.8 + (i / ims.length) * 0.2, T('Łączenie…')); await nextFrame();
+      const d = data[i], ox = pos[i][0], oy = pos[i][1] - minY, g = Math.min(1.6, Math.max(0.6, gains[i]));
+      for (let y = 0; y < d.height; y++) for (let x = 0; x < d.width; x++) {
+        const wx = Math.min(x + 1, d.width - x) / d.width, wgt = wx * wx + 1e-6, p = (y * d.width + x) * 4, q = (y + oy) * W + x + ox;
+        acc[q * 3] += d.data[p] * g * wgt; acc[q * 3 + 1] += d.data[p + 1] * g * wgt; acc[q * 3 + 2] += d.data[p + 2] * g * wgt; wsum[q] += wgt;
+      }
+    }
+    const out = blank(W, bot - top), ox2 = out.getContext('2d'), img = ox2.createImageData(W, bot - top);
+    for (let y = top; y < bot; y++) for (let x = 0; x < W; x++) { const q = y * W + x, p = ((y - top) * W + x) * 4, w = wsum[q] || 1; img.data[p] = acc[q * 3] / w; img.data[p + 1] = acc[q * 3 + 1] / w; img.data[p + 2] = acc[q * 3 + 2] / w; img.data[p + 3] = 255; }
+    ox2.putImageData(img, 0, 0); return out;
+  }
+  function panoDlg() {
+    let files = list.slice();
+    const src = srcRow(() => files, (r) => { files = r; });
+    const b = openDialog(T('Panorama'), `${src.html}
+      <p class="hint">${esc(T('Wybierz od 2 do 12 zdjęć zrobionych kolejno od lewej do prawej, z zakładką około jednej trzeciej. Zdjęcia łączą się w kolejności nazw.'))}</p>
+      <div class="row end"><button type="button" class="btn" id="pok">${esc(T('Połącz'))}</button><button type="button" class="btn off" id="pno">${esc(T('Anuluj'))}</button></div>`);
+    src.bind(b, () => { $('#pok').disabled = files.length < 2 || files.length > 12; });
+    $('#pno').onclick = closeDialog;
+    $('#pok').onclick = async () => {
+      $('#pok').disabled = true; const bar = progress(b);
+      try {
+        const sorted = files.slice().sort((a, c) => C.natural(a.name, c.name)), cans = [];
+        for (const f of sorted) cans.push(toCanvas(await canvasOf(f)));
+        const out = await stitch(cans, bar); closeDialog(); await openCanvas(out, T('Panorama') + '.jpg');
+      } catch (e) { toast(e.message === 'nomatch' ? T('Nie udało się dopasować zdjęć – sprawdź kolejność i zakładkę.') : T('Nie udało się uruchomić tej funkcji na tym urządzeniu.')); $('#pok').disabled = false; }
+    };
+  }
+
+  /* ---------- HDR (łączenie ekspozycji) ---------- */
+  function hdrDlg() {
+    let files = list.slice(0, 3);
+    const src = srcRow(() => files, (r) => { files = r; });
+    const b = openDialog(T('HDR z kilku ekspozycji'), `${src.html}
+      <p class="hint">${esc(T('Wybierz 2–5 zdjęć tego samego kadru: ciemne, normalne i jasne. Najlepiej ze statywu – małe przesunięcia zostaną wyrównane.'))}</p>
+      <label class="chk"><input type="checkbox" id="hal" checked> ${esc(T('Wyrównaj zdjęcia'))}</label>
+      <div class="row end"><button type="button" class="btn" id="hok">${esc(T('Połącz'))}</button><button type="button" class="btn off" id="hno">${esc(T('Anuluj'))}</button></div>`);
+    src.bind(b, () => { $('#hok').disabled = files.length < 2 || files.length > 5; });
+    $('#hno').onclick = closeDialog;
+    $('#hok').onclick = async () => {
+      $('#hok').disabled = true; const bar = progress(b), al = $('#hal').checked;
+      try {
+        let first = toCanvas(await canvasOf(files[0])); const k = Math.min(1, 2400 / Math.max(first.width, first.height));
+        if (k < 1) first = resample(first, Math.round(first.width * k), Math.round(first.height * k));
+        const W = first.width, H = first.height, ds = [first.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data];
+        for (let i = 1; i < files.length; i++) {
+          bar(i / files.length * 0.5, files[i].name); await nextFrame();
+          const c = blank(W, H), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(await canvasOf(files[i]), 0, 0, W, H);
+          let d = x.getImageData(0, 0, W, H).data;
+          if (al) { const r = C.findOffset(ds[0], W, H, d, W, H, 'align'); if (r.dx || r.dy) { x.clearRect(0, 0, W, H); x.drawImage(c, 0, 0); const c2 = blank(W, H), x2 = c2.getContext('2d', { willReadFrequently: true }); x2.drawImage(c, r.dx, r.dy); x2.globalCompositeOperation = 'destination-over'; x2.drawImage(first, 0, 0); d = x2.getImageData(0, 0, W, H).data; } }
+          ds.push(d);
+        }
+        bar(0.6, T('Łączenie…')); await nextFrame();
+        const out = blank(W, H); out.getContext('2d').putImageData(new ImageData(C.fuse(ds, W, H), W, H), 0, 0);
+        closeDialog(); await openCanvas(out, 'HDR.jpg');
+      } catch (e) { toast(T('Nie udało się uruchomić tej funkcji na tym urządzeniu.')); $('#hok').disabled = false; }
+    };
   }
 
   /* ---------- zrzut ekranu ---------- */
