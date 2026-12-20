@@ -96,8 +96,14 @@ class MainActivity : Activity() {
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null); fileCb = cb
-                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                val types = params.acceptTypes.flatMap { it.split(',') }.map { it.trim() }.filter { it.contains('/') }.distinct()
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                when {
+                    types.isEmpty() -> i.setType("image/*")
+                    types.size == 1 -> i.setType(types[0])
+                    else -> i.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+                }
                 return try { startActivityForResult(i, REQ_CHOOSER); true } catch (e: ActivityNotFoundException) { fileCb = null; false }
             }
         }

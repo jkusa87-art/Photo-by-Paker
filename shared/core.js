@@ -737,8 +737,66 @@
     return out;
   }
 
+
+  /* ---------- 2.0.0: skaner dokumentów ---------- */
+  /* Szuka kartki (jasny, największy obszar) i zwraca 4 rogi [lg, pg, pd, ld] w pikselach obrazu */
+  function findDoc(d, w, h) {
+    const G = grayDown(d, w, h, 320), n = G.w * G.h, hist = new Float64Array(256);
+    for (let i = 0; i < n; i++) hist[Math.min(255, Math.max(0, G.g[i] | 0))]++;
+    let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+    let wb = 0, sb = 0, best = 0, th = 128; // próg Otsu
+    for (let t = 0; t < 256; t++) { wb += hist[t]; if (!wb) continue; const wf = n - wb; if (!wf) break; sb += t * hist[t]; const mb = sb / wb, mf = (sum - sb) / wf, v = wb * wf * (mb - mf) ** 2; if (v > best) { best = v; th = t; } }
+    const lab = new Int32Array(n).fill(-1); let bestC = -1, bestN = 0, bestPts = null;
+    for (let s0 = 0; s0 < n; s0++) {
+      if (lab[s0] >= 0 || G.g[s0] <= th) continue;
+      const st = [s0]; lab[s0] = s0; let cnt = 0; const pts = [];
+      while (st.length) { const i = st.pop(), x = i % G.w, y = (i / G.w) | 0; cnt++; pts.push(i); for (const j of [x > 0 ? i - 1 : -1, x < G.w - 1 ? i + 1 : -1, y > 0 ? i - G.w : -1, y < G.h - 1 ? i + G.w : -1]) if (j >= 0 && lab[j] < 0 && G.g[j] > th) { lab[j] = s0; st.push(j); } }
+      if (cnt > bestN) { bestN = cnt; bestC = s0; bestPts = pts; }
+    }
+    if (!bestPts || bestN < n * 0.12 || bestN > n * 0.985) return [[0, 0], [w, 0], [w, h], [0, h]];
+    let tl = [1e9, 0, 0], tr = [-1e9, 0, 0], br = [-1e9, 0, 0], bl = [1e9, 0, 0];
+    for (const i of bestPts) { const x = i % G.w, y = (i / G.w) | 0; if (x + y < tl[0]) tl = [x + y, x, y]; if (x - y > tr[0]) tr = [x - y, x, y]; if (x + y > br[0]) br = [x + y, x, y]; if (x - y < bl[0]) bl = [x - y, x, y]; }
+    const sc = (p) => [Math.min(w, Math.max(0, (p[1] + 0.5) / G.k)), Math.min(h, Math.max(0, (p[2] + 0.5) / G.k))];
+    return [sc(tl), sc(tr), sc(br), sc(bl)];
+  }
+  /* Wybielenie tła kartki: mode 'color' | 'gray' | 'bw' (działa w miejscu na RGBA) */
+  function docClean(d, w, h, mode) {
+    const S = 16, bw = Math.ceil(w / S), bh = Math.ceil(h / S), bg = new Float32Array(bw * bh * 3);
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) { // jasne tło bloku: 90. percentyl przybliżony maksimum ze średnich
+      const v = [0, 0, 0], hs = []; for (let y = by * S; y < Math.min(h, by * S + S); y += 2) for (let x = bx * S; x < Math.min(w, bx * S + S); x += 2) { const p = (y * w + x) * 4; hs.push(d[p] + d[p + 1] + d[p + 2]); }
+      hs.sort((a, b) => a - b); const lim = hs[Math.floor(hs.length * 0.85)] || 0; let c = 0;
+      for (let y = by * S; y < Math.min(h, by * S + S); y += 2) for (let x = bx * S; x < Math.min(w, bx * S + S); x += 2) { const p = (y * w + x) * 4; if (d[p] + d[p + 1] + d[p + 2] >= lim) { v[0] += d[p]; v[1] += d[p + 1]; v[2] += d[p + 2]; c++; } }
+      for (let k = 0; k < 3; k++) bg[(by * bw + bx) * 3 + k] = c ? v[k] / c : 255;
+    }
+    const sm = down2(up2(bg, bw, bh, bw, bh, 3), bw, bh, 3), bgs = up2(sm, Math.ceil(bw / 2), Math.ceil(bh / 2), bw, bh, 3);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const fx = Math.min(bw - 1, Math.max(0, (x + 0.5) / S - 0.5)), fy = Math.min(bh - 1, Math.max(0, (y + 0.5) / S - 0.5)), x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(bw - 1, x0 + 1), y1 = Math.min(bh - 1, y0 + 1), tx = fx - x0, ty = fy - y0, p = (y * w + x) * 4;
+      const o = [0, 0, 0];
+      for (let k = 0; k < 3; k++) { const b0 = bgs[(y0 * bw + x0) * 3 + k] * (1 - tx) + bgs[(y0 * bw + x1) * 3 + k] * tx, b1 = bgs[(y1 * bw + x0) * 3 + k] * (1 - tx) + bgs[(y1 * bw + x1) * 3 + k] * tx, b = Math.max(40, b0 * (1 - ty) + b1 * ty); o[k] = Math.min(255, (d[p + k] / b) * 255); }
+      if (mode === 'color') { for (let k = 0; k < 3; k++) d[p + k] = Math.min(255, Math.max(0, (o[k] - 255) * 1.25 + 255)); }
+      else { const g = 0.299 * o[0] + 0.587 * o[1] + 0.114 * o[2]; let v; if (mode === 'bw') v = g > 185 ? 255 : g < 120 ? 0 : ((g - 120) / 65) * 255; else v = Math.min(255, Math.max(0, (g - 255) * 1.3 + 255)); d[p] = d[p + 1] = d[p + 2] = v; }
+    }
+  }
+
+
+  /* ---------- 2.0.0: grupowanie twarzy ---------- */
+  /* Łączenie skupisk (średnie odległości), nigdy dwóch twarzy z tego samego zdjęcia; zwraca tablice indeksów */
+  function clusterFaces(desc, img, T) {
+    const n = desc.length, D = new Float32Array(n * n), dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s); };
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) D[i * n + j] = D[j * n + i] = dist(desc[i], desc[j]);
+    const alive = new Uint8Array(n).fill(1), size = new Int32Array(n).fill(1), mem = desc.map((_, i) => [i]), imgs = img.map((x) => new Set([x]));
+    for (;;) {
+      let bi = -1, bj = -1, bd = T;
+      for (let i = 0; i < n; i++) if (alive[i]) for (let j = i + 1; j < n; j++) if (alive[j] && D[i * n + j] < bd) { let clash = false; for (const x of imgs[j]) if (imgs[i].has(x)) { clash = true; break; } if (!clash) { bd = D[i * n + j]; bi = i; bj = j; } }
+      if (bi < 0) break;
+      for (let k = 0; k < n; k++) if (alive[k] && k !== bi && k !== bj) { const v = (size[bi] * D[k * n + bi] + size[bj] * D[k * n + bj]) / (size[bi] + size[bj]); D[k * n + bi] = D[bi * n + k] = v; }
+      size[bi] += size[bj]; alive[bj] = 0; mem[bi] = mem[bi].concat(mem[bj]); for (const x of imgs[bj]) imgs[bi].add(x);
+    }
+    const out = []; for (let i = 0; i < n; i++) if (alive[i]) out.push(mem[i]); return out;
+  }
+
   /* Histogram jasności (256 wartości) */
   function histogram(d) { const h = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) h[(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0]++; return h; }
 
-  return { easter, plHolidays, monthGrid, findOffset, fuse, rgb2lab, lab2rgb, applyAb, setExifText, exifText, stripMeta, datePattern, curveLut, levelsLut, wbGains, applyLuts, palette, hex, denoise, EXT, RAW, rawPreview, tiffInfo, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
+  return { clusterFaces, findDoc, docClean, easter, plHolidays, monthGrid, findOffset, fuse, rgb2lab, lab2rgb, applyAb, setExifText, exifText, stripMeta, datePattern, curveLut, levelsLut, wbGains, applyLuts, palette, hex, denoise, EXT, RAW, rawPreview, tiffInfo, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
 });

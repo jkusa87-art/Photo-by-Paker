@@ -103,3 +103,17 @@ console.log('Testy 1.6.0 OK'); console.log('Testy 1.8.0 OK');
   assert(f[0] > 60 && f[0] < 200 && f[3] === 255, 'hdr ' + f[0]);
 }
 console.log('Testy 1.9.0 OK');
+{
+  // ciemny stół, jasna kartka (czworokąt)
+  const W = 400, H = 300, d = new Uint8ClampedArray(W * H * 4), quad = [[80, 40], [330, 60], [310, 270], [60, 250]];
+  const inside = (x, y) => { let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const [xi, yi] = quad[i], [xj, yj] = quad[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = (y * W + x) * 4, v = inside(x, y) ? 225 : 50; d[p] = d[p + 1] = d[p + 2] = v; d[p + 3] = 255; }
+  const q = C.findDoc(d, W, H); q.forEach((p, i) => assert(Math.hypot(p[0] - quad[i][0], p[1] - quad[i][1]) < 6, 'róg ' + i + ' ' + p));
+  const g = new Uint8ClampedArray(64 * 64 * 4); for (let i = 0; i < 64 * 64; i++) { const x = i % 64, v = 150 + x; g[i * 4] = g[i * 4 + 1] = g[i * 4 + 2] = (x === 32 ? 40 : v); g[i * 4 + 3] = 255; }
+  C.docClean(g, 64, 64, 'bw'); assert(g[(10 * 64 + 5) * 4] === 255 && g[(10 * 64 + 32) * 4] < 60, 'wybielenie ' + g[(10 * 64 + 5) * 4] + ' ' + g[(10 * 64 + 32) * 4]);
+}
+{
+  const A = [0, 0], B = [1, 0], r = C.clusterFaces([A, [0.05, 0], [0.2, 0.1], B, [1.03, 0]], [1, 2, 1, 1, 2], 0.3);
+  const s = r.map((c) => c.slice().sort().join(',')).sort(); assert.deepStrictEqual(s, ['0,1', '2', '3,4'], JSON.stringify(s));
+}
+console.log('Testy 2.0.0 OK');

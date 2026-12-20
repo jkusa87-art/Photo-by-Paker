@@ -155,6 +155,12 @@ else {
   });
 
   app.whenReady().then(() => {
+    // Podkład mapy OpenStreetMap: przedstawienie programu zgodnie z zasadami korzystania z kafelków OSM
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://tile.openstreetmap.org/*'] }, (d, cb) => {
+      d.requestHeaders['User-Agent'] = 'PhotoByPaker/' + app.getVersion() + ' (+https://github.com/jkusa87-art/Photo-by-Paker)';
+      d.requestHeaders.Referer = 'https://jkusa87-art.github.io/';
+      cb({ requestHeaders: d.requestHeaders });
+    });
     const root = path.join(__dirname, 'app');
     protocol.handle('app', (req) => {
       const u = new URL(req.url); const f = path.normalize(path.join(root, decodeURIComponent(u.pathname)));

@@ -44,15 +44,14 @@ jobs:
           else
             echo "::warning::Brak sekretu ANDROID_KEYSTORE_BASE64 – APK podpisany kluczem testowym"
           fi
-          gradle assembleRelease --no-daemon -PverName="$V" -PverCode="$((MA*10000 + MI*100 + ${PA:-0}))"
+          for n in 1 2 3; do
+            gradle assembleRelease --no-daemon -PverName="$V" -PverCode="$((MA*10000 + MI*100 + ${PA:-0}))" && break
+            if [ "$n" = 3 ]; then exit 1; fi
+            echo "::warning::Budowanie nie powiodło się (próba $n) – ponawiam za 60 s"; sleep 60
+          done
           rm -f "$RUNNER_TEMP/paker.keystore"
       - name: Rename
         run: cp android/app/build/outputs/apk/release/app-release.apk Photo-Android.apk
-      - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'wydaj-')
-        with:
-          tag_name: ${{ env.TAG }}
-          files: Photo-Android.apk
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: Photo-Android.apk }
   desktop-linux:
@@ -79,11 +78,8 @@ jobs:
         run: |
           npm install
           npm run dist -- --publish never
-      - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'wydaj-')
-        with:
-          tag_name: ${{ env.TAG }}
-          files: desktop/dist/Photo-Linux.AppImage
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: desktop/dist/Photo-Linux.AppImage }
   desktop-windows:
     runs-on: windows-latest
     steps:
@@ -119,13 +115,8 @@ jobs:
           Copy-Item "desktop\installer\Photo-Setup-$v.exe" "Photo-Setup-$v.exe"
       - uses: actions/upload-artifact@v4
         with: { name: windows-installer, path: Photo-Windows.exe }
-      - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'wydaj-')
-        with:
-          tag_name: ${{ env.TAG }}
-          files: |
-            Photo-Windows.exe
-            Photo-Setup-*.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-setup, path: Photo-Setup-*.exe }
   desktop-mac:
     runs-on: macos-latest
     steps:
@@ -151,10 +142,47 @@ jobs:
           npm run dist:mac -- --publish never
           mv dist/Photo-macOS-arm64.dmg ../Photo-macOS-AppleSilicon.dmg
           mv dist/Photo-macOS-x64.dmg ../Photo-macOS-Intel.dmg
-      - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'wydaj-')
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: 'Photo-macOS-*.dmg' }
+  publish:
+    # Wydanie powstaje dopiero, gdy wszystkie platformy są zbudowane i sprawdzone (STANDARD.md, punkt 11)
+    needs: [android, desktop-linux, desktop-windows, desktop-mac]
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'wydaj-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Znacznik wydania
+        shell: bash
+        run: |
+          T="${{ inputs.tag || github.ref_name }}"; T="${T#wydaj-}"
+          echo "TAG=$T" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Sprawdzenie APK (pakiet, wersja, podpis Paker)
+        shell: bash
+        run: |
+          V="${TAG#v}"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs out/Photo-Android.apk | tee cert.txt
+          grep -q "CN=Paker, O=jkusa87-art, C=PL" cert.txt || { echo "::error::APK nie jest podpisany kluczem Paker"; exit 1; }
+          "$BT/aapt2" dump badging out/Photo-Android.apk | head -1 | tee badging.txt
+          grep -q "package: name='io.github.jkusa87art.photo'" badging.txt || { echo "::error::Zła nazwa pakietu"; exit 1; }
+          grep -q "versionName='$V'" badging.txt || { echo "::error::Zła wersja APK"; exit 1; }
+      - name: Komplet plików i SHA256SUMS.txt
+        shell: bash
+        working-directory: out
+        run: |
+          for f in Photo-Windows.exe Photo-Android.apk Photo-Linux.AppImage Photo-macOS-AppleSilicon.dmg Photo-macOS-Intel.dmg; do
+            test -s "$f" || { echo "::error::Brak pliku $f"; exit 1; }
+          done
+          sha256sum Photo-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Wersja robocza wydania
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
-          files: |
-            Photo-macOS-AppleSilicon.dmg
-            Photo-macOS-Intel.dmg
+          target_commitish: ${{ github.sha }}
+          draft: true
+          files: out/*
+      - name: Publikacja kompletnego wydania
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest

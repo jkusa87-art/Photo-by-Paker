@@ -87,6 +87,9 @@
     meme: sv('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h10M7 17h10"/>'),
     noise: sv('<path d="M4 6h.01M8 4h.01M12 6h.01M16 4h.01M20 6h.01M6 10h.01M10 12h.01M14 10h.01M18 12h.01M4 16h.01M8 18h.01M12 16h.01M16 18h.01M20 16h.01"/>'),
     heal: sv('<rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-45 12 12)"/><path d="M10.5 10.5h.01M13.5 13.5h.01M12 12h.01"/>'),
+    pin: sv('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+    people: sv('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.8-3.6 3.1-5.5 6-5.5s5.2 1.9 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.4.2 4 1.9 4.5 4.9"/>'),
+    scan: sv('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>'),
     about: sv('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.5"/>'),
   };
 
@@ -1466,6 +1469,10 @@
       ['card', T('Kartka z życzeniami…'), ICO.meme, !has, '', cardDlg],
       ['pano', T('Panorama…'), ICO.fit, false, '', panoDlg],
       ['hdr', T('HDR z kilku ekspozycji…'), ICO.adjust, false, '', hdrDlg],
+      ['scan', T('Skaner dokumentów…'), ICO.scan, !has, '', scanDlg],
+      ['frames2', T('Klatki z filmu…'), ICO.play, false, '', videoDlg],
+      ['map', T('Mapa zdjęć…'), ICO.pin, !list.length, '', mapDlg],
+      ['people', T('Osoby na zdjęciach…'), ICO.people, !list.length, '', peopleDlg],
       ['gif', T('GIF z kilku zdjęć…'), ICO.gif, false, '', gifDlg],
       anim && window.ImageDecoder ? ['frames', T('Zapisz klatki animacji'), ICO.gif, false, '', gifFrames] : null,
       ['-'],
@@ -2912,6 +2919,160 @@
     };
   }
 
+
+  /* ====================== 2.0.0: skaner, klatki z filmu, mapa, osoby ====================== */
+  /* ---------- skaner dokumentów ---------- */
+  function scanRender(src, quad, mode, a4) {
+    const S = src.getContext ? src : toCanvas(src), d = S.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, S.width, S.height);
+    const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    let w = Math.max(len(quad[0], quad[1]), len(quad[3], quad[2])), h = Math.max(len(quad[0], quad[3]), len(quad[1], quad[2]));
+    if (a4) { if (h >= w) h = w * 1.4142; else w = h * 1.4142; }
+    const k = Math.min(1, 2480 / Math.max(w, h)); w = Math.max(8, Math.round(w * k)); h = Math.max(8, Math.round(h * k));
+    const out = C.warp(d, quad, w, h); if (mode !== 'none') C.docClean(out.data, w, h, mode);
+    const c = blank(w, h); c.getContext('2d').putImageData(out, 0, 0); return c;
+  }
+  function autoQuad(src) { const c = thumbCanvas(src, 800), d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height), k = src.width / c.width; return C.findDoc(d.data, c.width, c.height).map((p) => [p[0] * k, p[1] * k]); }
+  function scanDlg() {
+    if (!work) return;
+    const b = openDialog(T('Skaner dokumentów'), `<canvas id="scv" class="pv scan"></canvas>
+      <p class="hint">${esc(T('Przeciągnij narożniki, jeśli kartka została wykryta niedokładnie.'))}</p>
+      <div class="grid2"><label class="fld">${esc(T('Tryb'))}<select id="scm"><option value="color">${esc(T('Kolor (wybielone tło)'))}</option><option value="gray">${esc(T('Odcienie szarości'))}</option><option value="bw">${esc(T('Czarno-biały (tekst)'))}</option><option value="none">${esc(T('Bez poprawek'))}</option></select></label>
+      <label class="fld">${esc(T('Proporcje'))}<select id="sca"><option value="0">${esc(T('Jak kartka'))}</option><option value="1">A4</option></select></label></div>
+      <div class="row end"><button type="button" class="btn off" id="scall">${ICO.pdf}<span>${esc(T('Wszystkie zdjęcia do PDF'))}</span></button><button type="button" class="btn" id="scok">${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="scno">${esc(T('Anuluj'))}</button></div>`, 'wide');
+    const base = thumbCanvas(work, 900), kb = base.width / work.width; let quad = autoQuad(work), drag = -1;
+    const cv2 = $('#scv'), x = cv2.getContext('2d'); cv2.width = base.width; cv2.height = base.height;
+    const paint = () => { x.drawImage(base, 0, 0); x.fillStyle = 'rgba(232,89,12,.18)'; x.strokeStyle = '#e8590c'; x.lineWidth = Math.max(2, base.width / 300); x.beginPath(); quad.forEach((p, i) => (i ? x.lineTo(p[0] * kb, p[1] * kb) : x.moveTo(p[0] * kb, p[1] * kb))); x.closePath(); x.fill(); x.stroke(); const r = Math.max(7, base.width / 60); quad.forEach((p) => { x.beginPath(); x.arc(p[0] * kb, p[1] * kb, r, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill(); x.stroke(); }); };
+    const pt = (e) => { const r = cv2.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * cv2.width / kb, ((e.clientY - r.top) / r.height) * cv2.height / kb]; };
+    cv2.onpointerdown = (e) => { const p = pt(e); let bi = -1, bd = 1e9; quad.forEach((q, i) => { const dd = Math.hypot(q[0] - p[0], q[1] - p[1]); if (dd < bd) { bd = dd; bi = i; } }); drag = bi; cv2.setPointerCapture(e.pointerId); };
+    cv2.onpointermove = (e) => { if (drag < 0) return; const p = pt(e); quad[drag] = [Math.min(work.width, Math.max(0, p[0])), Math.min(work.height, Math.max(0, p[1]))]; paint(); };
+    cv2.onpointerup = () => { drag = -1; };
+    $('#scno').onclick = closeDialog;
+    $('#scok').onclick = async () => { const m = $('#scm').value, a4 = $('#sca').value === '1'; closeDialog(); busy(true); await nextFrame(); try { commit(scanRender(work, quad, m, a4)); zoom = 0; draw(); } finally { busy(false); } };
+    $('#scall').onclick = async () => {
+      const m = $('#scm').value, a4 = $('#sca').value === '1', bar = progress(b), pages = []; $('#scall').disabled = $('#scok').disabled = true;
+      for (let i = 0; i < list.length; i++) {
+        bar(i / list.length, list[i].name); await nextFrame();
+        try { const src = toCanvas(await canvasOf(list[i])), q = list[i] === cur() ? quad : autoQuad(src), c = scanRender(src, q, m, a4); pages.push({ jpg: await encode(c, 'jpg', m === 'bw' ? 0.8 : 0.88), w: c.width, h: c.height }); } catch (e) { /* pomiń */ }
+      }
+      closeDialog(); if (pages.length) await writeOut(T('Skan') + '.pdf', 'pdf', C.pdf(pages, { page: 'a4', margin: 0 }), false);
+    };
+    paint();
+  }
+
+  /* ---------- klatki z filmu ---------- */
+  function videoDlg() {
+    const b = openDialog(T('Klatki z filmu'), `<div class="row"><button type="button" class="btn off" id="vpick">${esc(T('Wybierz film…'))}</button><span id="vname" class="srcn"></span></div>
+      <video id="vv" class="pv" controls playsinline hidden></video>
+      <div class="grid2"><label class="fld">${esc(T('Co ile sekund'))}<select id="vstep">${[0.5, 1, 2, 5, 10, 30].map((v) => `<option value="${v}"${v === 2 ? ' selected' : ''}>${String(v).replace('.', LANG === 'en' ? '.' : ',')} s</option>`).join('')}</select></label>
+      <label class="fld">${esc(T('Format'))}<select id="vfmt"><option value="jpg">JPG</option><option value="png">PNG</option></select></label></div>
+      <div class="row end"><button type="button" class="btn off" id="vone" disabled>${esc(T('Zapisz tę klatkę'))}</button><button type="button" class="btn" id="vall" disabled>${esc(T('Wyciągnij klatki (ZIP)'))}</button><button type="button" class="btn off" id="vno">${esc(T('Zamknij'))}</button></div>`, 'wide');
+    const v = $('#vv'); let url = null, name = 'film', cancel = false;
+    dlgClose = () => { cancel = true; try { v.pause(); } catch (e) { /* nic */ } if (url) URL.revokeObjectURL(url); };
+    $('#vno').onclick = closeDialog;
+    $('#vpick').onclick = () => {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/*';
+      inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); name = C.stem(f.name); $('#vname').textContent = f.name; v.hidden = false; v.src = url; };
+      inp.click();
+    };
+    v.onloadedmetadata = () => { $('#vone').disabled = $('#vall').disabled = false; };
+    v.onerror = () => toast(T('Tego filmu nie da się odtworzyć na tym urządzeniu.'));
+    const grab = () => { const c = blank(v.videoWidth, v.videoHeight); c.getContext('2d').drawImage(v, 0, 0); return c; };
+    const seek = (t) => new Promise((res) => { const on = () => { v.removeEventListener('seeked', on); res(); }; v.addEventListener('seeked', on); v.currentTime = t; });
+    const ts = (t) => { const m = Math.floor(t / 60), s2 = t - m * 60; return String(m).padStart(2, '0') + 'm' + s2.toFixed(1).padStart(4, '0').replace('.', ',') + 's'; };
+    $('#vone').onclick = async () => { v.pause(); const c = grab(), t = v.currentTime; closeDialog(); await openCanvas(c, name + ' ' + ts(t) + '.png'); };
+    $('#vall').onclick = async () => {
+      v.pause(); const step = +$('#vstep').value, fmt = $('#vfmt').value, dur = v.duration || 0, n = Math.min(2000, Math.floor(dur / step) + 1), files = [], bar = progress(b);
+      $('#vall').disabled = $('#vone').disabled = true;
+      for (let i = 0; i < n && !cancel; i++) { const t = Math.min(dur - 0.01, i * step); bar(i / n, ts(t)); await seek(t); files.push({ name: `${name}_${String(i + 1).padStart(4, '0')}.${fmt}`, data: await encode(grab(), fmt, 0.92) }); }
+      if (cancel) return; closeDialog();
+      await writeOut(name + ' – ' + T('klatki') + '.zip', 'zip', C.zip(files), false);
+    };
+  }
+
+  /* ---------- mapa zdjęć ---------- */
+  async function gpsOf(it) {
+    if (it._gps !== undefined) return it._gps;
+    let g = null; try { const bl = await blobOf(it), head = new Uint8Array(await bl.slice(0, 256 * 1024).arrayBuffer()), e = C.exif(head) || (C.RAW.includes(C.ext(it.name)) ? C.tiffInfo(head) : null); if (e && isFinite(e.lat) && isFinite(e.lon) && (e.lat || e.lon)) g = [e.lat, e.lon]; } catch (e) { /* brak */ }
+    it._gps = g; return g;
+  }
+  async function mapDlg() {
+    const base = allList || list;
+    const b = openDialog(T('Mapa zdjęć'), `<div id="pmap"></div><p class="hint" id="mph">${esc(T('Szukam lokalizacji w zdjęciach…'))}</p><p class="hint small">${esc(T('Mapa: © autorzy OpenStreetMap. Podkład mapy pobierany jest z internetu; zdjęcia nie są nigdzie wysyłane.'))}</p>`, 'wide map');
+    let closed = false; dlgClose = () => { closed = true; };
+    try {
+      await loadScript('lib/leaflet/leaflet.js');
+      if (!document.getElementById('leafcss')) { const l = document.createElement('link'); l.id = 'leafcss'; l.rel = 'stylesheet'; l.href = 'lib/leaflet/leaflet.css'; document.head.appendChild(l); }
+    } catch (e) { $('#mph').textContent = T('Nie udało się uruchomić tej funkcji na tym urządzeniu.'); return; }
+    const L = window.L, m = L.map('pmap', { zoomControl: true, attributionControl: true }).setView([52, 19], 4); m.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m);
+    const bounds = []; let n = 0;
+    for (let i = 0; i < base.length && !closed; i++) {
+      const it = base[i], g = await gpsOf(it); if (!g) continue; n++;
+      let src = ''; try { const im = thumbCanvas(await canvasOf(it), 96); src = im.toDataURL('image/jpeg', 0.7); } catch (e) { /* brak */ }
+      const icon = L.divIcon({ className: 'pmk', html: src ? `<img src="${src}" alt="">` : '', iconSize: [44, 44], iconAnchor: [22, 22] });
+      L.marker(g, { icon, title: it.name }).addTo(m).on('click', () => { closeDialog(); if (allList && !list.includes(it)) applyList(allList, null); const k = list.indexOf(it); if (k >= 0) show(k); });
+      bounds.push(g); $('#mph').textContent = T('Zdjęcia z lokalizacją: {n} z {m}', { n: num(n), m: num(i + 1) });
+      if (bounds.length === 1) m.setView(g, 12); else if (n % 10 === 0) m.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+      if (i % 20 === 0) await nextFrame();
+    }
+    if (closed) return;
+    $('#mph').textContent = n ? T('Zdjęcia z lokalizacją: {n} z {m}', { n: num(n), m: num(base.length) }) : T('Żadne zdjęcie nie ma zapisanej lokalizacji GPS.');
+    if (bounds.length > 1) m.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+    setTimeout(() => m.invalidateSize(), 50);
+  }
+
+  /* ---------- osoby na zdjęciach ---------- */
+  let faceApiP = null; const faceCache = new Map();
+  function faceApi() {
+    if (!faceApiP) faceApiP = (async () => {
+      await loadScript('lib/faceapi/face-api.js'); const F = window.faceapi;
+      try { await F.tf.setBackend('webgl'); await F.tf.ready(); } catch (e) { await F.tf.setBackend('cpu'); await F.tf.ready(); }
+      await F.nets.tinyFaceDetector.loadFromUri('lib/faceapi'); await F.nets.faceLandmark68Net.loadFromUri('lib/faceapi'); await F.nets.faceRecognitionNet.loadFromUri('lib/faceapi');
+      return F;
+    })().catch((e) => { faceApiP = null; throw e; });
+    return faceApiP;
+  }
+  async function facesOf(F, it) {
+    const k = keyOf(it); if (faceCache.has(k)) return faceCache.get(k);
+    const src = toCanvas(await canvasOf(it)), boxes = (await detectFaces(src)).filter((f) => f.w >= 24 && f.h >= 24), out = [];
+    for (const bx of boxes) { // dokładne punkty twarzy i opis na powiększonym wycinku
+      const side = Math.max(bx.w, bx.h) * 2, cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2, c = blank(256, 256);
+      c.getContext('2d').drawImage(src, cx - side / 2, cy - side / 2, side, side, 0, 0, 256, 256);
+      const r = await F.detectSingleFace(c, new F.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.3 })).withFaceLandmarks().withFaceDescriptor();
+      if (!r) continue;
+      const t = blank(72, 72); t.getContext('2d').drawImage(c, 64, 64, 128, 128, 0, 0, 72, 72);
+      out.push({ it, desc: Array.from(r.descriptor), thumb: t.toDataURL('image/jpeg', 0.8) });
+    }
+    faceCache.set(k, out); return out;
+  }
+  const fdist = (a, b) => { let s2 = 0; for (let i = 0; i < a.length; i++) s2 += (a[i] - b[i]) ** 2; return Math.sqrt(s2); };
+  function peopleDlg() {
+    const base = allList || list;
+    const b = openDialog(T('Osoby na zdjęciach'), `<p class="hint" id="pph">${esc(T('Wczytywanie modelu…'))}</p><div id="ppl" class="people"></div>
+      <p class="hint small">${esc(T('Twarze są rozpoznawane wyłącznie na tym urządzeniu. Nazwy osób zapisują się tylko tutaj.'))}</p>
+      <div class="row end"><button type="button" class="btn off" id="ppno">${esc(T('Zamknij'))}</button></div>`, 'wide');
+    let closed = false; dlgClose = () => { closed = true; };
+    $('#ppno').onclick = closeDialog;
+    (async () => {
+      let F; try { F = await faceApi(); } catch (e) { if (!closed) $('#pph').textContent = T('Nie udało się uruchomić tej funkcji na tym urządzeniu.'); return; }
+      const all = [];
+      for (let i = 0; i < base.length && !closed; i++) { $('#pph').textContent = T('Szukam twarzy: {n} z {m}', { n: num(i + 1), m: num(base.length) }); try { all.push(...(await facesOf(F, base[i]))); } catch (e) { /* pomiń */ } await nextFrame(); }
+      if (closed) return;
+      const ids = new Map(), groups = (all.length > 1500 ? all.map((_, i) => [i]) : C.clusterFaces(all.map((f) => f.desc), all.map((f) => { if (!ids.has(f.it)) ids.set(f.it, ids.size); return ids.get(f.it); }), 0.42)).map((ix) => { const faces = ix.map((i) => all[i]), c = faces[0].desc.map((_, j) => faces.reduce((sm, f) => sm + f.desc[j], 0) / faces.length); return { c, faces }; });
+      const saved = store.get('people', []);
+      for (const g of groups) { g.items = [...new Set(g.faces.map((f) => f.it))]; let bn = null, bd = 0.45; for (const p of saved) { const dd = fdist(g.c, p.c); if (dd < bd) { bd = dd; bn = p; } } g.name = bn ? bn.name : ''; }
+      groups.sort((a, c) => (!!c.name - !!a.name) || c.items.length - a.items.length);
+      const many = groups.filter((g) => g.items.length > 1 || g.name), one = groups.length - many.length;
+      $('#pph').textContent = all.length ? T('Twarze: {n}, osoby: {m}', { n: num(all.length), m: num(groups.length) }) : T('Nie znaleziono twarzy.');
+      $('#ppl').innerHTML = many.map((g, i) => `<div class="pp" data-i="${i}"><img src="${g.faces[0].thumb}" alt=""><input type="text" placeholder="${esc(T('Imię'))}" value="${esc(g.name)}"><button type="button" class="btn off">${esc(T('Zdjęcia: {n}', { n: num(g.items.length) }))}</button></div>`).join('') + (one ? `<p class="hint">${esc(T('Osoby widoczne tylko na jednym zdjęciu: {n}', { n: num(one) }))}</p>` : '');
+      $('#ppl').querySelectorAll('.pp').forEach((el) => {
+        const g = many[+el.dataset.i];
+        el.querySelector('input').onchange = (e) => { const nm = e.target.value.trim(); let sv = store.get('people', []).filter((p) => fdist(p.c, g.c) >= 0.45); if (nm) sv.push({ name: nm, c: g.c.map((v) => +v.toFixed(4)) }); store.set('people', sv); g.name = nm; };
+        el.querySelector('button').onclick = () => { closeDialog(); applyList(g.items, allList || base); toast(g.name ? g.name : T('Zdjęcia: {n}', { n: num(g.items.length) })); };
+      });
+    })();
+  }
+
   /* ---------- zrzut ekranu ---------- */
   function shotDlg() {
     if (web) return webShot();
@@ -3077,5 +3238,5 @@
   if (android && A.incoming) { try { const a = JSON.parse(A.incoming() || '[]'); if (a.length) setList(a.map(fromAnd), 0); } catch (e) { /* brak */ } }
   setTimeout(checkUpdate, 4000);
   if (android && !store.get('welcomed', false)) splash();
-  window.PhotoApp.test = { get work() { return work; }, get list() { return list; }, get idx() { return idx; }, get dirty() { return dirty; }, setList, rotate, flip, cropTo, effect, encode, resample };
+  window.PhotoApp.test = { get work() { return work; }, get list() { return list; }, get idx() { return idx; }, get dirty() { return dirty; }, setList, rotate, flip, cropTo, effect, encode, resample, get faceCache() { return faceCache; } };
 })();

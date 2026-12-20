@@ -15,3 +15,6 @@ Tesseract OCR, dane językowe tessdata_fast (eng, pol; pozostałe języki pobier
 Real-ESRGAN, model realesr-general-x4v3 (powiększanie AI, przekonwertowany do ONNX) — BSD 3-Clause License — Copyright (c) 2021 Xintao Wang — https://github.com/xinntao/Real-ESRGAN
 Ultra-Light-Fast-Generic-Face-Detector-1MB, model RFB-640 (wykrywanie twarzy) — MIT License — Copyright (c) 2019 linzai — https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB
 Colorful Image Colorization, model ECCV16 (kolorowanie czarno-białych zdjęć, przekonwertowany do ONNX, wagi 8-bitowe) — BSD 2-Clause License — Copyright (c) 2016 Richard Zhang, Phillip Isola, Alexei A. Efros — https://github.com/richzhang/colorization
+Leaflet (mapa zdjęć) — BSD 2-Clause License — Copyright (c) 2010-2023 Vladimir Agafonkin, (c) 2010-2011 CloudMade — https://github.com/Leaflet/Leaflet
+OpenStreetMap (podkład mapy, pobierany z internetu) — dane © autorzy OpenStreetMap, licencja ODbL — https://www.openstreetmap.org/copyright
+@vladmandic/face-api z TensorFlow.js i modelami face-api.js (rozpoznawanie osób) — MIT License (face-api, face-api.js: Copyright (c) 2018 Vincent Mühler; @vladmandic/face-api: Copyright (c) Vladimir Mandic); TensorFlow.js — Apache License 2.0, Copyright Google LLC — https://github.com/vladmandic/face-api
