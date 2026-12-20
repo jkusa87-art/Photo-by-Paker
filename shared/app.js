@@ -1476,6 +1476,7 @@
       ['frames', T('Ramki ozdobne…'), ICO.idp, !has, '', framesDlg],
       ['sky', T('Wymiana nieba…'), ICO.wall, !has, '', skyDlg],
       ['skin', T('Wygładzanie skóry i retusz…'), ICO.idp, !has, '', skinDlg],
+      ['color', T('Kolorowanie czarno-białych (AI)…'), ICO.palette, !has, '', colorizeDlg],
       ['movie', T('Film ze zdjęć…'), ICO.play, list.length < 1, '', movieDlg],
       ['-'],
       ['wm', T('Znak wodny…'), ICO.wm, !has, '', () => wmDlg(false)],
@@ -2694,6 +2695,40 @@
       MIME_OUT.mp4 = 'video/mp4'; MIME_OUT.webm = 'video/webm';
       await writeOut(T('Film') + '.' + fmt, fmt, new Uint8Array(await blob.arrayBuffer()), false);
     };
+  }
+
+
+  /* ---------- kolorowanie czarno-białych zdjęć (Zhang i in., ECCV 2016) ---------- */
+  async function colorAb(src) {
+    const sess = await model('colorize.onnx'), ort = window.ort, S = 256;
+    const c = blank(S, S), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(thumbCanvas(src, 1024), 0, 0, S, S);
+    const d = x.getImageData(0, 0, S, S).data, inp = new Float32Array(S * S);
+    for (let i = 0; i < S * S; i++) inp[i] = C.rgb2lab(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])[0];
+    const r = await sess.run({ l: new ort.Tensor('float32', inp, [1, 1, S, S]) });
+    return { ab: r.ab.data, w: r.ab.dims[3], h: r.ab.dims[2] };
+  }
+  function colorRender(src, res, sat) {
+    const c = toCanvas(src), x = c.getContext('2d', { willReadFrequently: true }), img = x.getImageData(0, 0, c.width, c.height);
+    C.applyAb(img.data, c.width, c.height, res.ab, res.w, res.h, sat); x.putImageData(img, 0, 0); return c;
+  }
+  function colorizeDlg() {
+    if (!work) return;
+    const b = openDialog(T('Kolorowanie czarno-białych (AI)'), `<p class="hint" id="cst">${esc(T('Wczytywanie modelu…'))}</p>
+      <label class="sl"><span>${esc(T('Intensywność kolorów'))}</span><input type="range" id="csat" min="30" max="250" value="110"><output id="csato">110%</output></label>
+      <p class="hint">${esc(T('Sztuczna inteligencja zgaduje kolory na podstawie tego, co widzi – najlepiej wychodzą krajobrazy, niebo, roślinność i twarze. Wszystko liczy się na urządzeniu.'))}</p>
+      <div class="row end"><button type="button" class="btn" id="cok" disabled>${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="cno">${esc(T('Anuluj'))}</button></div>`, 'side');
+    let res = null, closed = false, tm = 0; const base = thumbCanvas(work, 1000);
+    const pv = () => { $('#csato').textContent = $('#csat').value + '%'; if (!res) return; clearTimeout(tm); tm = setTimeout(() => { preview = colorRender(base, res, $('#csat').value / 100); preview._scale = base.width / work.width; draw(); }, 60); };
+    $('#csat').oninput = pv;
+    dlgClose = () => { closed = true; preview = null; draw(); };
+    $('#cno').onclick = closeDialog;
+    $('#cok').onclick = async () => { const sat = $('#csat').value / 100; closeDialog(); busy(true); await nextFrame(); try { commit(colorRender(work, res, sat), true); } finally { busy(false); } };
+    busy(true);
+    (async () => {
+      try { res = await colorAb(work); if (closed) return; $('#cst').textContent = ''; $('#cok').disabled = false; pv(); }
+      catch (e) { if (!closed) $('#cst').textContent = T('Nie udało się uruchomić tej funkcji na tym urządzeniu.'); }
+      finally { busy(false); }
+    })();
   }
 
   /* ---------- zrzut ekranu ---------- */

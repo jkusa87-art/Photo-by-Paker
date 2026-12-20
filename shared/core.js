@@ -604,8 +604,39 @@
     s.set(o);
   }
 
+
+  /* Przestrzeń Lab (D65) – kolorowanie czarno-białych zdjęć */
+  const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), gam = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+  const fL = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116), fLi = (t) => (t > 0.206893 ? t * t * t : (t - 16 / 116) / 7.787);
+  function rgb2lab(r, g, b) {
+    const R = lin(r / 255), G = lin(g / 255), B = lin(b / 255);
+    const x = (0.412453 * R + 0.35758 * G + 0.180423 * B) / 0.950456, y = 0.212671 * R + 0.71516 * G + 0.072169 * B, z = (0.019334 * R + 0.119193 * G + 0.950227 * B) / 1.088754;
+    const fx = fL(x), fy = fL(y), fz = fL(z);
+    return [y > 0.008856 ? 116 * fy - 16 : 903.3 * y, 500 * (fx - fy), 200 * (fy - fz)];
+  }
+  function lab2rgb(L, a, bb) {
+    const fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - bb / 200;
+    const x = fLi(fx) * 0.950456, y = fLi(fy), z = fLi(fz) * 1.088754;
+    const R = 3.240479 * x - 1.53715 * y - 0.498535 * z, G = -0.969256 * x + 1.875992 * y + 0.041556 * z, B = 0.055648 * x - 0.204043 * y + 1.057311 * z;
+    const c = (v) => Math.max(0, Math.min(255, Math.round(gam(Math.max(0, v)) * 255)));
+    return [c(R), c(G), c(B)];
+  }
+  /* Nakłada kanały ab (mała siatka aw×ah, dwuliniowo) na jasność obrazu; sat – mnożnik nasycenia */
+  function applyAb(d, w, h, ab, aw, ah, sat) {
+    const plane = aw * ah;
+    for (let y = 0; y < h; y++) {
+      const fy = Math.min(ah - 1, Math.max(0, ((y + 0.5) * ah) / h - 0.5)), y0 = Math.floor(fy), y1 = Math.min(ah - 1, y0 + 1), ty = fy - y0;
+      for (let x = 0; x < w; x++) {
+        const fx = Math.min(aw - 1, Math.max(0, ((x + 0.5) * aw) / w - 0.5)), x0 = Math.floor(fx), x1 = Math.min(aw - 1, x0 + 1), tx = fx - x0;
+        const bil = (o) => { const a0 = ab[o + y0 * aw + x0] * (1 - tx) + ab[o + y0 * aw + x1] * tx, a1 = ab[o + y1 * aw + x0] * (1 - tx) + ab[o + y1 * aw + x1] * tx; return a0 * (1 - ty) + a1 * ty; };
+        const p = (y * w + x) * 4, L = rgb2lab(d[p], d[p + 1], d[p + 2])[0], c = lab2rgb(L, bil(0) * sat, bil(plane) * sat);
+        d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2];
+      }
+    }
+  }
+
   /* Histogram jasności (256 wartości) */
   function histogram(d) { const h = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) h[(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0]++; return h; }
 
-  return { setExifText, exifText, stripMeta, datePattern, curveLut, levelsLut, wbGains, applyLuts, palette, hex, denoise, EXT, RAW, rawPreview, tiffInfo, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
+  return { rgb2lab, lab2rgb, applyAb, setExifText, exifText, stripMeta, datePattern, curveLut, levelsLut, wbGains, applyLuts, palette, hex, denoise, EXT, RAW, rawPreview, tiffInfo, MIME, ext, isImage, sniff, pdf, dhash, hamming, groups, inpaint, homography, warp, exifDate, parseExifDate, setJpegDate, exifSegment, fixExif, insertExif, hasGps, mimeOf, baseName, stem, natural, newer, fmtSize, pattern, fit, exif, exposure, bmp, ico, crc32, zip, adjust, gray, sepia, invert, autoLevels, convolve, KERNEL, noise, vignette, pixelate, redEye, histogram };
 });

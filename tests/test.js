@@ -79,4 +79,10 @@ const tx2 = C.setExifText(tx, { desc: 'Nowy opis', artist: '' });
 assert.strictEqual(C.exifText(tx2).desc, 'Nowy opis'); assert.strictEqual(C.exifText(tx2).artist, undefined); assert.strictEqual(C.exifText(tx2).copyright, '(c) 2026');
 const st = C.stripMeta(tx2); assert.strictEqual(C.exifSegment(st), null); assert.strictEqual(st[st.length - 1], 0xd9);
 assert.strictEqual(C.datePattern('RRRR-MM-DD_GGmmSS', new Date(2026, 6, 4, 9, 5, 7), 'a.jpg', 1), '2026-07-04_090507');
-console.log('Testy 1.6.0 OK');
+{
+  const l = C.rgb2lab(255, 0, 0); assert(Math.abs(l[0] - 53.24) < 0.5 && Math.abs(l[1] - 80.09) < 1 && Math.abs(l[2] - 67.2) < 1, 'lab czerwony');
+  for (const c of [[12, 200, 90], [250, 250, 250], [0, 0, 0], [128, 64, 200]]) { const r = C.lab2rgb(...C.rgb2lab(...c)); assert(r.every((v, i) => Math.abs(v - c[i]) <= 1), 'lab w obie strony ' + c); }
+  const d = new Uint8ClampedArray([128, 128, 128, 255, 128, 128, 128, 255]); C.applyAb(d, 2, 1, new Float32Array([40, 40, 30, 30]), 1, 2 / 2 * 1, 1);
+  assert(d[0] > d[2] && d[0] > 140, 'kolorowanie ab');
+}
+console.log('Testy 1.6.0 OK'); console.log('Testy 1.8.0 OK');
