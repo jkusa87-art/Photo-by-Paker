@@ -86,6 +86,7 @@
     curve: sv('<path d="M3 21V3h18"/><path d="M5 19C9 18 10 9 19 5"/>'),
     meme: sv('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h10M7 17h10"/>'),
     noise: sv('<path d="M4 6h.01M8 4h.01M12 6h.01M16 4h.01M20 6h.01M6 10h.01M10 12h.01M14 10h.01M18 12h.01M4 16h.01M8 18h.01M12 16h.01M16 18h.01M20 16h.01"/>'),
+    heal: sv('<rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-45 12 12)"/><path d="M10.5 10.5h.01M13.5 13.5h.01M12 12h.01"/>'),
     about: sv('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.5"/>'),
   };
 
@@ -584,6 +585,7 @@
     if (compare) { const v = viewRect(); cmpX = Math.max(0, Math.min(1, (px - v.x) / v.w)); drag = { cmp: true }; draw(); return; }
     if (grayPick) { const p = imgPt(px, py); if (p.x >= 0 && p.y >= 0 && p.x < work.width && p.y < work.height) { const d = work.getContext('2d', { willReadFrequently: true }).getImageData(Math.floor(p.x), Math.floor(p.y), 1, 1).data; const f = grayPick; grayPick = null; f([d[0], d[1], d[2]]); } return; }
     if (picker) { pickAt(px, py, true); return; }
+    if (stamp && e.button === 0) { const p = imgPt(px, py); const c = toCanvas(work); drawStamp(c.getContext('2d'), stamp, p.x, p.y, work.width); commit(c, true); return; }
     if (drawMode && e.button === 0) {
       const p = imgPt(px, py), t = store.get('dTool', 'pen');
       shape = { t, c: store.get('dColor', '#ff3b30'), w: store.get('dWidth', 4) / scale(), pts: [p, p] };
@@ -614,7 +616,7 @@
     if (!drag) { if (cropMode) { const h = hitHandle(px, py); stage.style.cursor = h < 0 ? 'crosshair' : h === 8 ? 'move' : ['nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize'][h]; } else stage.style.cursor = zoom && scale() > fitScale() ? 'grab' : ''; return; }
     if (drag.draw && shape) {
       const p = imgPt(px, py);
-      if (shape.t === 'pen' || shape.t === 'marker' || shape.t === 'erase') shape.pts.push(p); else shape.pts[1] = p;
+      if (shape.t === 'pen' || shape.t === 'marker' || shape.t === 'erase' || shape.t === 'heal') shape.pts.push(p); else shape.pts[1] = p;
       if (e.shiftKey && (shape.t === 'rect' || shape.t === 'ellipse')) { const a = shape.pts[0], d = Math.max(Math.abs(p.x - a.x), Math.abs(p.y - a.y)); shape.pts[1] = { x: a.x + Math.sign(p.x - a.x) * d, y: a.y + Math.sign(p.y - a.y) * d }; }
       draw(); return;
     }
@@ -813,7 +815,8 @@
   function renderShape(x, sh) {
     const [a, b] = [sh.pts[0], sh.pts[sh.pts.length - 1]];
     x.save(); x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = x.fillStyle = sh.c; x.lineWidth = sh.w;
-    if (sh.t === 'erase') { x.globalAlpha = 0.45; x.strokeStyle = '#ff2d55'; x.lineWidth = sh.w * 3; x.beginPath(); x.moveTo(sh.pts[0].x, sh.pts[0].y); for (const p of sh.pts) x.lineTo(p.x, p.y); x.stroke(); }
+    if (sh.t === 'heal') { x.globalAlpha = 0.4; x.strokeStyle = '#30a46c'; x.lineWidth = sh.w * 1.5; x.lineCap = 'round'; x.beginPath(); x.moveTo(sh.pts[0].x, sh.pts[0].y); for (const p of sh.pts) x.lineTo(p.x, p.y); x.stroke(); }
+    else if (sh.t === 'erase') { x.globalAlpha = 0.45; x.strokeStyle = '#ff2d55'; x.lineWidth = sh.w * 3; x.beginPath(); x.moveTo(sh.pts[0].x, sh.pts[0].y); for (const p of sh.pts) x.lineTo(p.x, p.y); x.stroke(); }
     else if (sh.t === 'level') { x.setLineDash([sh.w * 3, sh.w * 2]); x.strokeStyle = '#f08a24'; x.lineWidth = Math.max(1, sh.w / 2); x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); }
     else if (sh.t === 'pen' || sh.t === 'marker') {
       if (sh.t === 'marker') { x.globalAlpha = 0.38; x.lineWidth = sh.w * 4; x.lineCap = 'square'; x.globalCompositeOperation = 'multiply'; }
@@ -837,9 +840,10 @@
     const sh = shape; if (!sh || !work) return;
     if (sh.t === 'text') { shape = null; draw(); return textAt(sh); }
     if (sh.t === 'erase') { shape = null; return eraseStroke(sh); }
+    if (sh.t === 'heal') { shape = null; return eraseStroke(Object.assign({}, sh, { w: sh.w / 2 })); }
     if (sh.t === 'level') { shape = null; draw(); const a = sh.pts[0], b = sh.pts[1]; if (Math.hypot(b.x - a.x, b.y - a.y) < 10) return; let ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180; if (Math.abs(ang) > 45) ang = ang > 0 ? ang - 90 : ang + 90; return straighten(-ang); }
     const moved = sh.pts.some((p) => Math.abs(p.x - sh.pts[0].x) + Math.abs(p.y - sh.pts[0].y) > 1);
-    if (!moved && sh.t !== 'pen' && sh.t !== 'marker' && sh.t !== 'erase') { shape = null; draw(); return; }
+    if (!moved && sh.t !== 'pen' && sh.t !== 'marker' && sh.t !== 'erase' && sh.t !== 'heal') { shape = null; draw(); return; }
     const c = toCanvas(work); renderShape(c.getContext('2d'), sh); shape = null; commit(c, true);
   }
   function textAt(sh) {
@@ -859,7 +863,7 @@
     const b = $('#drawbar');
     if (!drawMode) { b.hidden = true; return; }
     b.hidden = false;
-    const tools = [['erase', 'Gumka do obiektów'], ['level', 'Prostuj: przeciągnij wzdłuż horyzontu'], ['pen', 'Pędzel'], ['marker', 'Zakreślacz'], ['line', 'Linia'], ['arrow', 'Strzałka'], ['rect', 'Prostokąt'], ['ellipse', 'Elipsa'], ['text', 'Tekst']];
+    const tools = [['heal', 'Pędzel naprawczy (pryszcze, plamy)'], ['erase', 'Gumka do obiektów'], ['level', 'Prostuj: przeciągnij wzdłuż horyzontu'], ['pen', 'Pędzel'], ['marker', 'Zakreślacz'], ['line', 'Linia'], ['arrow', 'Strzałka'], ['rect', 'Prostokąt'], ['ellipse', 'Elipsa'], ['text', 'Tekst']];
     const t = store.get('dTool', 'pen');
     b.innerHTML = `${tools.map((x) => `<button type="button" class="ic${x[0] === t ? ' on' : ''}" data-t="${x[0]}" title="${esc(T(x[1]))}">${ICO[x[0]]}</button>`).join('')}
       <input type="color" id="dc" value="${store.get('dColor', '#ff3b30')}" title="${esc(T('Kolor'))}">
@@ -1468,6 +1472,11 @@
       ['pick', T('Pipeta (kolor spod kursora)'), ICO.pick, !has, 'K', () => setPicker(!picker)],
       ['palette', T('Paleta kolorów zdjęcia'), ICO.palette, !has, '', paletteDlg],
       ['meme', T('Mem…'), ICO.meme, !has, '', memeDlg],
+      ['sticker', T('Naklejki, emoji i dymki…'), ICO.fx, !has, '', stickerDlg],
+      ['frames', T('Ramki ozdobne…'), ICO.idp, !has, '', framesDlg],
+      ['sky', T('Wymiana nieba…'), ICO.wall, !has, '', skyDlg],
+      ['skin', T('Wygładzanie skóry i retusz…'), ICO.idp, !has, '', skinDlg],
+      ['movie', T('Film ze zdjęć…'), ICO.play, list.length < 1, '', movieDlg],
       ['-'],
       ['wm', T('Znak wodny…'), ICO.wm, !has, '', () => wmDlg(false)],
       ['bg', T('Usuń tło…'), ICO.cut, !has, '', bgDlg],
@@ -2460,6 +2469,233 @@
     };
   }
 
+
+  /* ====================== 1.7.0: funkcje twórcze ====================== */
+  /* ---------- naklejki, emoji, dymki ---------- */
+  const EMOJI = '😀 😂 🥰 😍 😎 🤩 😜 🤔 😮 😢 😡 🥳 👍 👎 👏 🙌 💪 🙏 ❤️ 💔 🔥 ⭐ ✨ 🎉 🎂 🎁 🎈 🌹 🌸 ☀️ 🌈 ⚡ ❄️ 🍕 🍺 ☕ ⚽ 🏆 🚗 ✈️ 🏠 🐶 🐱 🦄 💯 ✅ ❌ ❗ ❓ 👀'.split(' ');
+  let stamp = null; // { kind: 'emoji'|'bubble', val, size }
+  function stickerDlg() {
+    const b = openDialog(T('Naklejki, emoji i dymki'), `<div class="seg" id="sk"><button type="button" data-k="emoji" class="on">Emoji</button><button type="button" data-k="bubble">${esc(T('Dymek'))}</button></div>
+      <div id="ske" class="emojis">${EMOJI.map((e) => `<button type="button" data-e="${e}">${e}</button>`).join('')}</div>
+      <div id="skb" hidden><label class="fld">${esc(T('Tekst w dymku'))}<input type="text" id="sbt" value="${esc(T('Cześć!'))}"></label><div class="seg" id="sbs"><button type="button" data-s="say" class="on">${esc(T('Mowa'))}</button><button type="button" data-s="think">${esc(T('Myśl'))}</button></div></div>
+      <label class="sl"><span>${esc(T('Rozmiar'))}</span><input type="range" id="sks" min="3" max="40" value="12"><output id="skso">12%</output></label>
+      <p class="hint">${esc(T('Wybierz, a potem kliknij na zdjęciu, gdzie ma się pojawić. Esc kończy.'))}</p>`, 'side');
+    let kind = 'emoji', bs = 'say';
+    const upd = () => { $('#skso').textContent = $('#sks').value + '%'; $('#ske').hidden = kind !== 'emoji'; $('#skb').hidden = kind !== 'bubble'; if (kind === 'bubble') stamp = { kind, val: $('#sbt').value, style: bs, size: +$('#sks').value }; else if (stamp) stamp.size = +$('#sks').value; };
+    b.querySelector('#sk').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; kind = x.dataset.k; b.querySelectorAll('#sk button').forEach((y) => y.classList.toggle('on', y === x)); stamp = null; upd(); };
+    b.querySelector('#ske').onclick = (e) => { const x = e.target.closest('[data-e]'); if (!x) return; b.querySelectorAll('#ske button').forEach((y) => y.classList.toggle('on', y === x)); stamp = { kind: 'emoji', val: x.dataset.e, size: +$('#sks').value }; };
+    b.querySelector('#sbs').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; bs = x.dataset.s; b.querySelectorAll('#sbs button').forEach((y) => y.classList.toggle('on', y === x)); upd(); };
+    $('#sks').oninput = upd; $('#sbt').oninput = upd;
+    dlgClose = () => { stamp = null; draw(); };
+    upd();
+  }
+  function drawStamp(x, st, cx, cy, W) {
+    const size = (W * st.size) / 100;
+    x.save(); x.textAlign = 'center'; x.textBaseline = 'middle';
+    if (st.kind === 'emoji') { x.font = `${size}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`; x.fillText(st.val, cx, cy); }
+    else {
+      const fs = size / 3.2; x.font = `600 ${fs}px "Segoe UI", system-ui, sans-serif`;
+      const words = st.val.split(/\s+/), lines = []; let ln = '';
+      for (const w of words) { const t = ln ? ln + ' ' + w : w; if (x.measureText(t).width > size * 1.6 && ln) { lines.push(ln); ln = w; } else ln = t; } if (ln) lines.push(ln);
+      const tw = Math.max(...lines.map((l) => x.measureText(l).width)) + fs * 1.6, th = lines.length * fs * 1.25 + fs * 1.2, bx = cx - tw / 2, by = cy - th / 2;
+      x.fillStyle = '#fff'; x.strokeStyle = '#111'; x.lineWidth = Math.max(2, fs / 9);
+      if (st.style === 'think') {
+        x.beginPath(); x.ellipse(cx, cy, tw / 1.7, th / 1.6, 0, 0, Math.PI * 2); x.fill(); x.stroke();
+        for (const [k, r] of [[0.75, 0.14], [1.0, 0.09]]) { x.beginPath(); x.arc(bx - fs * k * 0.6, by + th + fs * k * 1.1, fs * r * 3, 0, Math.PI * 2); x.fill(); x.stroke(); }
+      } else {
+        const r = Math.min(fs, th / 2); x.beginPath(); x.moveTo(bx + r, by); x.arcTo(bx + tw, by, bx + tw, by + th, r); x.arcTo(bx + tw, by + th, bx, by + th, r);
+        x.lineTo(bx + tw * 0.32, by + th); x.lineTo(bx + tw * 0.12, by + th + fs * 1.4); x.lineTo(bx + tw * 0.2, by + th); x.arcTo(bx, by + th, bx, by, r); x.arcTo(bx, by, bx + tw, by, r); x.closePath(); x.fill(); x.stroke();
+      }
+      x.fillStyle = '#111'; lines.forEach((l, i) => x.fillText(l, cx, by + fs * 0.6 + fs * 1.25 * (i + 0.5)));
+    }
+    x.restore();
+  }
+
+  /* ---------- ramki ozdobne ---------- */
+  const FRAMES = [['polaroid', 'Polaroid'], ['round', 'Zaokrąglone rogi'], ['shadow', 'Cień i passe-partout'], ['film', 'Klisza'], ['double', 'Podwójna linia'], ['vintage', 'Postrzępione brzegi'], ['heart', 'Serce'], ['circle', 'Koło']];
+  function frameRender(src, kind, col, txt) {
+    const W = src.width, H = src.height, m = Math.round(Math.min(W, H) * 0.05);
+    let c, x;
+    const mk = (w, h) => { c = blank(w, h); x = c.getContext('2d'); };
+    if (kind === 'polaroid') { mk(W + 2 * m, H + m * 5); x.fillStyle = '#fbfaf6'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, m, m); if (txt) { x.fillStyle = '#333'; x.font = `${m * 1.6}px "Segoe Print", "Comic Sans MS", cursive`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, c.width / 2, H + m * 3); } }
+    else if (kind === 'round') { mk(W, H); const r = Math.min(W, H) * 0.08; x.beginPath(); x.roundRect(0, 0, W, H, r); x.clip(); x.drawImage(src, 0, 0); }
+    else if (kind === 'shadow') { mk(W + m * 4, H + m * 4); x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = m; x.shadowOffsetY = m / 3; x.drawImage(src, m * 2, m * 2); }
+    else if (kind === 'film') { const h = Math.round(H * 0.12); mk(W, H + 2 * h); x.fillStyle = '#111'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, 0, h); x.fillStyle = '#eee'; const hw = h * 0.45, step = h * 0.8; for (let p = step / 2; p < W; p += step) { x.fillRect(p, h * 0.28, hw, hw * 0.8); x.fillRect(p, H + h + h * 0.28, hw, hw * 0.8); } }
+    else if (kind === 'double') { mk(W, H); x.drawImage(src, 0, 0); x.strokeStyle = col; x.lineWidth = m / 3; x.strokeRect(m * 0.7, m * 0.7, W - m * 1.4, H - m * 1.4); x.lineWidth = m / 8; x.strokeRect(m * 1.3, m * 1.3, W - m * 2.6, H - m * 2.6); }
+    else if (kind === 'vintage') { mk(W, H); x.fillStyle = col; x.fillRect(0, 0, W, H); x.save(); x.beginPath(); const j = () => (Math.random() - 0.5) * m * 0.6, step = m / 2; x.moveTo(m, m); for (let p = m; p < W - m; p += step) x.lineTo(p, m + j()); for (let p = m; p < H - m; p += step) x.lineTo(W - m + j(), p); for (let p = W - m; p > m; p -= step) x.lineTo(p, H - m + j()); for (let p = H - m; p > m; p -= step) x.lineTo(m + j(), p); x.closePath(); x.clip(); x.drawImage(src, 0, 0); x.restore(); }
+    else if (kind === 'heart' || kind === 'circle') {
+      const S = Math.min(W, H); mk(S, S); x.save(); x.beginPath();
+      if (kind === 'circle') x.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2);
+      else { x.moveTo(S / 2, S * 0.92); x.bezierCurveTo(S * -0.15, S * 0.5, S * 0.12, S * -0.05, S / 2, S * 0.26); x.bezierCurveTo(S * 0.88, S * -0.05, S * 1.15, S * 0.5, S / 2, S * 0.92); }
+      x.clip(); x.drawImage(src, (W - S) / 2, (H - S) / 2, S, S, 0, 0, S, S); x.restore();
+    }
+    return c;
+  }
+  function framesDlg() {
+    const base = thumbCanvas(work, 1200);
+    const b = openDialog(T('Ramki ozdobne'), `<div class="presets2" id="frm">${FRAMES.map((f, i) => `<button type="button" data-i="${i}"${i ? '' : ' class="on"'}><canvas width="120" height="90"></canvas><span>${esc(T(f[1]))}</span></button>`).join('')}</div>
+      <div class="grid2"><label class="fld">${esc(T('Kolor'))}<input type="color" id="frc" value="#ffffff"></label><label class="fld">${esc(T('Podpis (Polaroid)'))}<input type="text" id="frt"></label></div>
+      <div class="row end"><button type="button" class="btn" id="frok">${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="frno">${esc(T('Anuluj'))}</button></div>`, 'side wide2');
+    let k = 0; const small = thumbCanvas(work, 200);
+    b.querySelectorAll('#frm button').forEach((x) => { const cv2 = x.querySelector('canvas'), r = frameRender(small, FRAMES[+x.dataset.i][0], '#ffffff', ''), cx2 = cv2.getContext('2d'), sc = Math.min(120 / r.width, 90 / r.height); cx2.drawImage(r, (120 - r.width * sc) / 2, (90 - r.height * sc) / 2, r.width * sc, r.height * sc); x.onclick = () => { k = +x.dataset.i; b.querySelectorAll('#frm button').forEach((y) => y.classList.toggle('on', y === x)); pv(); }; });
+    const pv = () => { preview = frameRender(base, FRAMES[k][0], $('#frc').value, $('#frt').value); preview._scale = base.width / work.width; draw(); };
+    $('#frc').oninput = pv; $('#frt').oninput = pv;
+    dlgClose = () => { preview = null; draw(); };
+    $('#frno').onclick = closeDialog;
+    $('#frok').onclick = () => { const c = frameRender(work, FRAMES[k][0], $('#frc').value, $('#frt').value); closeDialog(); commit(c); zoom = 0; draw(); };
+    pv();
+  }
+
+  /* ---------- wymiana nieba ---------- */
+  function skyImage(kind, w, h) {
+    const c = blank(w, h), x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, h);
+    const G = { blue: ['#1d5fbf', '#4f9be8', '#bfe0fb'], clouds: ['#2a6fd0', '#6aaef0', '#d9ecfb'], sunset: ['#2a1d5c', '#c2457a', '#ff9b45', '#ffd58a'], storm: ['#2b2f36', '#4a525c', '#8a939b'], night: ['#020617', '#0b1d4a', '#21386b'] }[kind];
+    G.forEach((col, i) => g.addColorStop(i / (G.length - 1), col)); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const rnd = (() => { let s0 = 7; return () => ((s0 = (s0 * 16807) % 2147483647) / 2147483647); })();
+    if (kind === 'clouds' || kind === 'storm' || kind === 'sunset') {
+      const n = kind === 'storm' ? 70 : 40;
+      for (let i = 0; i < n; i++) {
+        const cx = rnd() * w, cy = rnd() * h * 0.75, r = (0.04 + rnd() * 0.09) * w;
+        const rg = x.createRadialGradient(cx, cy, 0, cx, cy, r), a = kind === 'storm' ? 0.35 : kind === 'sunset' ? 0.18 : 0.5, col = kind === 'storm' ? '60,64,72' : kind === 'sunset' ? '255,200,170' : '255,255,255';
+        rg.addColorStop(0, `rgba(${col},${a})`); rg.addColorStop(1, `rgba(${col},0)`); x.fillStyle = rg; x.beginPath(); x.ellipse(cx, cy, r * 1.8, r * 0.7, 0, 0, Math.PI * 2); x.fill();
+      }
+    }
+    if (kind === 'sunset') { const rg = x.createRadialGradient(w * 0.7, h * 0.85, 0, w * 0.7, h * 0.85, h * 0.6); rg.addColorStop(0, 'rgba(255,240,190,.95)'); rg.addColorStop(0.1, 'rgba(255,210,140,.6)'); rg.addColorStop(1, 'rgba(255,160,80,0)'); x.fillStyle = rg; x.fillRect(0, 0, w, h); }
+    if (kind === 'night') { for (let i = 0; i < (w * h) / 2500; i++) { x.fillStyle = `rgba(255,255,255,${0.3 + rnd() * 0.7})`; const r = rnd() < 0.08 ? 1.6 : 0.8; x.beginPath(); x.arc(rnd() * w, rnd() * h * 0.9, r * Math.max(1, w / 1500), 0, Math.PI * 2); x.fill(); } x.fillStyle = '#f4f1de'; x.beginPath(); x.arc(w * 0.78, h * 0.2, h * 0.06, 0, Math.PI * 2); x.fill(); }
+    return c;
+  }
+  /* maska nieba: jasne, chłodne lub szare, gładkie piksele połączone z górną krawędzią */
+  function skyMask(src, sens) {
+    const S = 320, k = Math.min(1, S / Math.max(src.width, src.height)), w = Math.max(8, Math.round(src.width * k)), h = Math.max(8, Math.round(src.height * k));
+    const t = blank(w, h), tx = t.getContext('2d', { willReadFrequently: true }); tx.drawImage(src, 0, 0, w, h); const d = tx.getImageData(0, 0, w, h).data;
+    const L = new Float32Array(w * h); for (let i = 0; i < w * h; i++) L[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    const isSky = (i) => { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], x = i % w, y = (i / w) | 0; const gx = Math.abs(L[Math.min(w * h - 1, i + 1)] - L[Math.max(0, i - 1)]), gy = y > 0 && y < h - 1 ? Math.abs(L[i + w] - L[i - w]) : 0; const smooth = gx + gy < 22 + sens * 0.5; const blue = b > r + 8 && b > 90; const gray = Math.abs(r - g) < 22 && Math.abs(g - b) < 26 && L[i] > 140 - sens; return smooth && (blue || gray) && L[i] > 60 && x >= 0; };
+    const m = new Uint8Array(w * h), q = [];
+    for (let x = 0; x < w; x++) if (isSky(x)) { m[x] = 1; q.push(x); }
+    while (q.length) { const i = q.pop(), x = i % w, y = (i / w) | 0; for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) if (j >= 0 && !m[j] && isSky(j)) { m[j] = 1; q.push(j); } }
+    const mc = blank(w, h), mx2 = mc.getContext('2d'), md = mx2.createImageData(w, h); for (let i = 0; i < w * h; i++) md.data[i * 4 + 3] = m[i] ? 255 : 0; mx2.putImageData(md, 0, 0);
+    const full = blank(src.width, src.height), fx = full.getContext('2d'); fx.filter = `blur(${Math.max(1, src.width / 400)}px)`; fx.imageSmoothingQuality = 'high'; fx.drawImage(mc, 0, 0, src.width, src.height);
+    let any = 0; for (let i = 0; i < w * h; i++) any += m[i]; full._frac = any / (w * h);
+    return full;
+  }
+  function skyCompose(src, mask, sky, tone) {
+    const W = src.width, H = src.height, c = toCanvas(src), x = c.getContext('2d');
+    const s = blank(W, H), sx = s.getContext('2d'); sx.drawImage(sky, 0, 0, W, H); sx.globalCompositeOperation = 'destination-in'; sx.drawImage(mask, 0, 0);
+    x.drawImage(s, 0, 0);
+    if (tone) { const t = blank(1, 1).getContext('2d', { willReadFrequently: true }); t.drawImage(sky, 0, 0, 1, 1); const [r, g, b] = t.getImageData(0, 0, 1, 1).data; x.globalCompositeOperation = 'soft-light'; x.globalAlpha = 0.25; x.fillStyle = `rgb(${r},${g},${b})`; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; }
+    return c;
+  }
+  function skyDlg() {
+    const SK = [['blue', 'Błękitne'], ['clouds', 'Z chmurami'], ['sunset', 'Zachód słońca'], ['storm', 'Burzowe'], ['night', 'Nocne z gwiazdami']];
+    const base = thumbCanvas(work, 1200);
+    const b = openDialog(T('Wymiana nieba'), `<div class="presets2" id="skp">${SK.map((x, i) => `<button type="button" data-k="${x[0]}"${i ? '' : ' class="on"'}><canvas width="120" height="64"></canvas><span>${esc(T(x[1]))}</span></button>`).join('')}<button type="button" data-k="own"><canvas width="120" height="64"></canvas><span>${esc(T('Własne zdjęcie…'))}</span></button></div>
+      <label class="sl"><span>${esc(T('Czułość'))}</span><input type="range" id="sks2" min="0" max="60" value="25"><output id="sks2o">25</output></label>
+      <label class="chk"><input type="checkbox" id="skt" checked> ${esc(T('Dopasuj kolory do nowego nieba'))}</label>
+      <p class="hint" id="skh"></p>
+      <div class="row end"><button type="button" class="btn" id="skok">${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="skno">${esc(T('Anuluj'))}</button></div>`, 'side wide2');
+    let kind = 'blue', own = null, mask = null;
+    b.querySelectorAll('#skp button').forEach((x) => { if (x.dataset.k !== 'own') x.querySelector('canvas').getContext('2d').drawImage(skyImage(x.dataset.k, 240, 128), 0, 0, 120, 64); });
+    const sky = (w, h) => (kind === 'own' && own ? own : skyImage(kind, w, h));
+    const pv = () => { $('#sks2o').textContent = $('#sks2').value; mask = skyMask(base, +$('#sks2').value); $('#skh').textContent = mask._frac < 0.03 ? T('Nie znaleziono nieba – zwiększ czułość.') : ''; preview = skyCompose(base, mask, sky(base.width, base.height), $('#skt').checked); draw(); };
+    b.querySelector('#skp').onclick = async (e) => { const x = e.target.closest('button'); if (!x) return; if (x.dataset.k === 'own') { const r = await pickFiles(); if (!r || !r.length) return; own = await canvasOf(r[0]); x.querySelector('canvas').getContext('2d').drawImage(own, 0, 0, 120, 64); } kind = x.dataset.k; b.querySelectorAll('#skp button').forEach((y) => y.classList.toggle('on', y === x)); pv(); };
+    $('#sks2').oninput = pv; $('#skt').onchange = pv;
+    dlgClose = () => { preview = null; draw(); };
+    $('#skno').onclick = closeDialog;
+    $('#skok').onclick = async () => { const sens = +$('#sks2').value, tone = $('#skt').checked; closeDialog(); busy(true); await nextFrame(); try { commit(skyCompose(work, skyMask(work, sens), sky(work.width, work.height), tone), true); } finally { busy(false); } };
+    pv();
+  }
+
+  /* ---------- wygładzanie skóry ---------- */
+  function skinRender(src, faces, amt, bright) {
+    const c = toCanvas(src), x = c.getContext('2d', { willReadFrequently: true });
+    for (const f of faces) {
+      const g = 0.25, fx = Math.max(0, Math.round(f.x - f.w * g)), fy = Math.max(0, Math.round(f.y - f.h * g)), fw = Math.min(c.width - fx, Math.round(f.w * (1 + 2 * g))), fh = Math.min(c.height - fy, Math.round(f.h * (1 + 2 * g)));
+      if (fw < 4 || fh < 4) continue;
+      const d = x.getImageData(fx, fy, fw, fh), o = new Uint8ClampedArray(d.data); const sm = new ImageData(new Uint8ClampedArray(d.data), fw, fh);
+      for (let k = 0; k < Math.ceil(amt / 34); k++) C.denoise(sm, 60 + amt);
+      for (let yy = 0; yy < fh; yy++) for (let xx = 0; xx < fw; xx++) {
+        const i = (yy * fw + xx) * 4, r = o[i], gg = o[i + 1], b = o[i + 2];
+        const Y = 0.299 * r + 0.587 * gg + 0.114 * b, Cr = 128 + 0.5 * r - 0.419 * gg - 0.081 * b, Cb = 128 - 0.169 * r - 0.331 * gg + 0.5 * b;
+        const skin = Cr > 133 && Cr < 175 && Cb > 77 && Cb < 130 && Y > 50 ? 1 : 0;
+        const ex = ((xx - fw / 2) / (fw / 2)) ** 2 + ((yy - fh / 2) / (fh / 2)) ** 2, fall = Math.max(0, Math.min(1, (1.05 - ex) * 3));
+        const a = skin * fall * (amt / 100);
+        for (let ch = 0; ch < 3; ch++) { let v = o[i + ch] + (sm.data[i + ch] - o[i + ch]) * a; v += bright * fall * skin * 0.6; d.data[i + ch] = v; }
+      }
+      x.putImageData(d, fx, fy);
+    }
+    return c;
+  }
+  async function skinDlg() {
+    const b = openDialog(T('Wygładzanie skóry i retusz'), `<p class="hint" id="sfs">${esc(T('Szukam twarzy…'))}</p>
+      <label class="sl"><span>${esc(T('Wygładzenie'))}</span><input type="range" id="sma" min="0" max="100" value="50"><output id="smao">50</output></label>
+      <label class="sl"><span>${esc(T('Rozjaśnienie'))}</span><input type="range" id="smb" min="0" max="40" value="8"><output id="smbo">8</output></label>
+      <p class="hint">${esc(T('Pojedyncze pryszcze i plamy usuniesz pędzlem naprawczym: Rysuj i opisz → Pędzel naprawczy.'))}</p>
+      <div class="row end"><button type="button" class="btn off" id="smheal">${ICO.heal}<span>${esc(T('Pędzel naprawczy'))}</span></button><button type="button" class="btn" id="smok" disabled>${esc(T('Zastosuj'))}</button><button type="button" class="btn off" id="smno">${esc(T('Anuluj'))}</button></div>`, 'side');
+    let faces = [], closed = false; const base = thumbCanvas(work, 1400), k = base.width / work.width;
+    let tm = 0; const pv = () => { $('#smao').textContent = $('#sma').value; $('#smbo').textContent = $('#smb').value; if (!faces.length) return; clearTimeout(tm); tm = setTimeout(() => { preview = skinRender(base, faces.map((f) => ({ x: f.x * k, y: f.y * k, w: f.w * k, h: f.h * k })), +$('#sma').value, +$('#smb').value); draw(); }, 80); };
+    $('#sma').oninput = pv; $('#smb').oninput = pv;
+    dlgClose = () => { closed = true; preview = null; draw(); };
+    $('#smno').onclick = closeDialog;
+    $('#smheal').onclick = () => { closeDialog(); store.set('dTool', 'heal'); store.set('dWidth', Math.min(store.get('dWidth', 4), 10)); setDraw(true); };
+    $('#smok').onclick = async () => { const a = +$('#sma').value, br = +$('#smb').value; closeDialog(); busy(true); await nextFrame(); try { commit(skinRender(work, faces, a, br), true); } finally { busy(false); } };
+    busy(true);
+    try { faces = await detectFaces(work); if (closed) return; $('#sfs').textContent = faces.length ? T('Znalezione twarze: {n}', { n: num(faces.length) }) : T('Nie znaleziono twarzy.'); $('#smok').disabled = !faces.length; pv(); }
+    catch (e) { if (!closed) $('#sfs').textContent = T('Nie udało się uruchomić tej funkcji na tym urządzeniu.'); }
+    finally { busy(false); }
+  }
+
+  /* ---------- film ze zdjęć ---------- */
+  function movieDlg() {
+    let files = list.slice(), music = null;
+    const mp4 = window.MediaRecorder && ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
+    const webm = window.MediaRecorder && ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    const src = srcRow(() => files, (r) => { files = r; });
+    const b = openDialog(T('Film ze zdjęć'), `${src.html}
+      <div class="grid2"><label class="fld">${esc(T('Czas zdjęcia'))}<select id="mvs">${[2, 3, 4, 5, 7, 10].map((s2) => `<option value="${s2}"${s2 === 3 ? ' selected' : ''}>${s2} s</option>`).join('')}</select></label>
+      <label class="fld">${esc(T('Rozdzielczość'))}<select id="mvr"><option value="1280x720">HD 1280×720</option><option value="1920x1080" selected>Full HD 1920×1080</option><option value="1080x1080">1080×1080 (Instagram)</option><option value="1080x1920">1080×1920 (Stories, TikTok)</option></select></label></div>
+      <div class="grid2"><label class="fld">${esc(T('Przejście'))}<select id="mvt"><option value="fade">${esc(T('Przenikanie'))}</option><option value="kb">${esc(T('Przybliżanie (Ken Burns)'))}</option><option value="none">${esc(T('Bez przejścia'))}</option></select></label>
+      <label class="fld">${esc(T('Format'))}<select id="mvf">${mp4 ? '<option value="mp4">MP4</option>' : ''}${webm ? '<option value="webm">WebM</option>' : ''}</select></label></div>
+      <div class="row"><button type="button" class="btn off" id="mvm">${esc(T('Dodaj muzykę…'))}</button><span id="mvmn" class="srcn"></span></div>
+      <p class="hint">${esc(T('Film nagrywa się w czasie rzeczywistym – trwa tyle, ile sam film.'))}</p>
+      <div class="row end"><button type="button" class="btn" id="mvok">${esc(T('Utwórz film'))}</button><button type="button" class="btn off" id="mvno">${esc(T('Anuluj'))}</button></div>`, 'wide');
+    src.bind(b, () => { $('#mvok').disabled = !files.length || !(mp4 || webm); });
+    if (!(mp4 || webm)) toast(T('Nie udało się uruchomić tej funkcji na tym urządzeniu.'));
+    $('#mvm').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'audio/*'; inp.onchange = () => { music = inp.files && inp.files[0]; $('#mvmn').textContent = music ? music.name : ''; }; inp.click(); };
+    let cancel = false, running = false; dlgClose = () => { cancel = true; };
+    $('#mvno').onclick = () => { if (running) cancel = true; else closeDialog(); };
+    $('#mvok').onclick = async () => {
+      running = true; $('#mvok').disabled = true; const bar = progress(b);
+      const [W, H] = $('#mvr').value.split('x').map(Number), per = +$('#mvs').value, tr = $('#mvt').value, fmt = $('#mvf').value, mime = fmt === 'mp4' ? mp4 : webm;
+      const frames = []; for (let i = 0; i < files.length; i++) { bar(i / files.length * 0.2, files[i].name); try { frames.push(thumbCanvas(await canvasOf(files[i]), Math.max(W, H) * 1.2)); } catch (e) { /* pomiń */ } }
+      const cv2 = blank(W, H), x = cv2.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+      const vs = cv2.captureStream(30); let ac = null, audioEl = null;
+      if (music) { try { ac = new AudioContext(); audioEl = new Audio(URL.createObjectURL(music)); audioEl.loop = true; const srcN = ac.createMediaElementSource(audioEl), dest = ac.createMediaStreamDestination(); srcN.connect(dest); dest.stream.getAudioTracks().forEach((t) => vs.addTrack(t)); } catch (e) { /* bez muzyki */ } }
+      const rec = new MediaRecorder(vs, { mimeType: mime, videoBitsPerSecond: W * H * 6 }), chunks = [];
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      const done = new Promise((r) => { rec.onstop = r; });
+      const fit = (im, z, ox, oy) => { const s2 = Math.max(W / im.width, H / im.height) * z, dw = im.width * s2, dh = im.height * s2; x.drawImage(im, (W - dw) / 2 + ox * dw, (H - dh) / 2 + oy * dh, dw, dh); };
+      const total = frames.length * per, TD = Math.min(1, per / 3);
+      const paint = (t) => {
+        const i = Math.min(frames.length - 1, Math.floor(t / per)), lt = t - i * per;
+        x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+        const kb = (k, tt) => (tr === 'kb' ? [1 + 0.12 * (tt / per), (k % 2 ? 1 : -1) * 0.03 * (tt / per), 0] : [1, 0, 0]);
+        let [z, ox, oy] = kb(i, lt); fit(frames[i], z, ox, oy);
+        if (tr !== 'none' && i < frames.length - 1 && lt > per - TD) { x.globalAlpha = (lt - (per - TD)) / TD; [z, ox, oy] = kb(i + 1, 0); fit(frames[i + 1], z, ox, oy); x.globalAlpha = 1; }
+      };
+      paint(0); rec.start(500); if (audioEl) { try { await audioEl.play(); } catch (e) { /* bez dźwięku */ } }
+      const t0 = performance.now();
+      await new Promise((res) => {
+        const tick = () => { if (cancel) return res(); const t = (performance.now() - t0) / 1000; if (t >= total) return res(); paint(t); bar(0.2 + 0.8 * t / total, T('Nagrywanie: {a} / {b} s', { a: Math.floor(t), b: total })); setTimeout(tick, 1000 / 30); };
+        tick();
+      });
+      rec.stop(); await done; if (audioEl) { audioEl.pause(); URL.revokeObjectURL(audioEl.src); } if (ac) ac.close();
+      running = false; if (cancel) return;
+      const blob = new Blob(chunks, { type: mime.split(';')[0] }); closeDialog();
+      MIME_OUT.mp4 = 'video/mp4'; MIME_OUT.webm = 'video/webm';
+      await writeOut(T('Film') + '.' + fmt, fmt, new Uint8Array(await blob.arrayBuffer()), false);
+    };
+  }
+
   /* ---------- zrzut ekranu ---------- */
   function shotDlg() {
     if (web) return webShot();
@@ -2547,7 +2783,7 @@
         d: () => setDraw(!drawMode), k: () => setPicker(!picker), '\\': () => setCompare(!compare), r: () => rotate(90), l: () => rotate(-90), h: () => flip(true), v: () => flip(false), c: () => setCrop(!cropMode),
         i: infoDlg, w: slideshow, t: () => { thumbsOn = !thumbsOn; store.set('thumbs', thumbsOn); renderStrip(); }, b: batchDlg,
         Enter: () => (persp ? applyPersp() : cropMode ? cropTo(sel) : toggleFull()), F11: toggleFull, F1: keysDlg, F2: renameFile, Delete: deleteFile,
-        Escape: () => { if (compare) setCompare(false); else if (picker) setPicker(false); else if (persp) setPersp(false); else if (drawMode) setDraw(false); else if (cropMode) setCrop(false); else if (sel) { sel = null; draw(); renderStatus(); } },
+        Escape: () => { if (stamp) { stamp = null; closeDialog(); } else if (compare) setCompare(false); else if (picker) setPicker(false); else if (persp) setPersp(false); else if (drawMode) setDraw(false); else if (cropMode) setCrop(false); else if (sel) { sel = null; draw(); renderStatus(); } },
       }[k.length === 1 ? k.toLowerCase() : k];
     })();
     if (act) { e.preventDefault(); act(); }

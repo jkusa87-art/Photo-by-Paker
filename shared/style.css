@@ -247,3 +247,8 @@ html.fs #stage { background: #000; }
 .th .ti { position: relative; }
 .th .st { position: absolute; left: 3px; bottom: 3px; font-style: normal; font-size: 10px; color: #f5b301; text-shadow: 0 0 2px #000; letter-spacing: -1px; }
 .chip.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 18%, var(--card2)); }
+
+/* ---------- 1.7.0 ---------- */
+.emojis { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; max-height: 32vh; overflow: auto; margin: 8px 0; }
+.emojis button { font-size: 22px; border: 2px solid transparent; background: var(--card2); border-radius: 8px; padding: 4px 0; cursor: pointer; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.emojis button.on { border-color: var(--acc); }
