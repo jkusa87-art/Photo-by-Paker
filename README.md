@@ -41,4 +41,4 @@ Program jest też w **Menedżerze Paker** i na stronie [jkusa87-art.github.io](h
 
 ## Licencja
 
-Copyright © 2026 jkusa87-art. GNU GPL v3 — zob. `LICENSE.txt`.
+Copyright © 2026 PakerSoft (pakersoft.com). GNU GPL v3 — zob. `LICENSE.txt`.

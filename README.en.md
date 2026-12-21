@@ -32,4 +32,4 @@ Latest version: **[Releases](https://github.com/jkusa87-art/Photo-by-Paker/relea
 
 ## Licence
 
-Copyright © 2026 jkusa87-art. GNU GPL v3 — see `LICENSE.txt`.
+Copyright © 2026 PakerSoft (pakersoft.com). GNU GPL v3 — see `LICENSE.txt`.
