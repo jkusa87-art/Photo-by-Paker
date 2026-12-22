@@ -194,7 +194,6 @@ html.fs #stage { background: #000; }
 @media (pointer: coarse) { .ic { width: 42px; height: 42px; } .ic svg { width: 23px; height: 23px; } }
 @media (max-width: 560px) { header { padding: 4px 8px; } #status b { max-width: 50vw; } .sl { grid-template-columns: 80px 1fr 44px; } }
 /* na wąskim ekranie pasek Paker (motyw, język) stoi nad nagłówkiem, więc nagłówek ma całą szerokość */
-@media (max-width: 560px) { html.paker-bar body #app > header { padding-right: 8px !important; } }
 
 /* ---------- narzędzia 1.2.0 ---------- */
 .prog { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
