@@ -6,7 +6,7 @@ ManifestDPIAware true
 !define PROGID "PakerPhoto.Image"
 !define EXE "Photo by Paker.exe"
 !ifndef VERSION
-  !define VERSION "2.0.2"
+  !define VERSION "2.0.3"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "..\dist\win-unpacked"
@@ -32,6 +32,7 @@ VIAddVersionKey "CompanyName" "Paker"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
+!include "skroty.nsh"
 
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
@@ -365,6 +366,7 @@ Section "Uninstall"
   !insertmacro UNPHOTO_EXT tif
   !insertmacro UNPHOTO_EXT tiff
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "io.github.jkusa87art.photo"
+  !insertmacro PakerUsunSkroty "$INSTDIR\${EXE}" all
   Delete "$SMPROGRAMS\Photo Viewer & Editor by Paker.lnk"
   Delete "$SMPROGRAMS\Przeglądarka i Edytor Zdjęć by Paker.lnk"
   Delete "$SMPROGRAMS\Bildbetrachter & Editor by Paker.lnk"
