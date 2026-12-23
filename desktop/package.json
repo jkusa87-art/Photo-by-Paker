@@ -1,6 +1,6 @@
 {
   "name": "photo-by-paker",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "description": "Przeglądarka i Edytor Zdjęć by Paker — darmowy zamiennik IrfanView",
   "main": "main.js",
   "author": "PakerSoft (https://pakersoft.com)",
@@ -23,7 +23,7 @@
     "executableName": "Photo by Paker",
     "files": [
       "main.js",
-      "preload.js",
+      "paker-folder.js", "preload.js",
       "app/**/*",
       "icon.png"
     ],

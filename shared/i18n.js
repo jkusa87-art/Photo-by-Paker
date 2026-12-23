@@ -413,21 +413,6 @@
 "Biçim",
 "格式"
 ],
-"Galeria: Obrazy/Paker": [
-"Gallery: Pictures/Paker",
-"Galerie: Bilder/Paker",
-"Galerie : Images/Paker",
-"Galería: Imágenes/Paker",
-"Galleria: Immagini/Paker",
-"Galeria: Imagens/Paker",
-"Galerij: Afbeeldingen/Paker",
-"Galerie: Obrázky/Paker",
-"Galéria: Obrázky/Paker",
-"Галерея: Зображення/Paker",
-"Галерея: Изображения/Paker",
-"Galeri: Resimler/Paker",
-"图库：Pictures/Paker"
-],
 "Gamma": [
 "Gamma",
 "Gamma",
@@ -2182,21 +2167,6 @@
 "Закрыть",
 "Kapat",
 "关闭"
-],
-"Zapisano w Galerii: Obrazy/Paker/{n}": [
-"Saved to Gallery: Pictures/Paker/{n}",
-"In der Galerie gespeichert: Bilder/Paker/{n}",
-"Enregistré dans la Galerie : Images/Paker/{n}",
-"Guardado en la Galería: Imágenes/Paker/{n}",
-"Salvato nella Galleria: Immagini/Paker/{n}",
-"Guardado na Galeria: Imagens/Paker/{n}",
-"Opgeslagen in Galerij: Afbeeldingen/Paker/{n}",
-"Uloženo do Galerie: Obrázky/Paker/{n}",
-"Uložené do Galérie: Obrázky/Paker/{n}",
-"Збережено в Галерею: Зображення/Paker/{n}",
-"Сохранено в Галерею: Изображения/Paker/{n}",
-"Galeriye kaydedildi: Resimler/Paker/{n}",
-"已保存到图库：Pictures/Paker/{n}"
 ],
 "Zapisano „{n}”.": [
 "Saved “{n}”.",

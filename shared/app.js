@@ -1100,7 +1100,8 @@
       upd(); $('#sn').select();
     });
   }
-  /* Zapisuje dane do nowego pliku: komputer – okno zapisu, Android – Galeria (Obrazy/Paker), przeglądarka – okno zapisu lub pobranie */
+  const outDir = () => (window.PakerFolderAndroid ? window.PakerFolderAndroid.dir() : '');
+  /* Zapisuje dane do nowego pliku: komputer – okno zapisu, Android – folder zapisu (Pobrane/Paker/Zdjęcia), przeglądarka – okno zapisu lub pobranie */
   async function writeOut(name, fmt, data, makeCurrent) {
     const mime = (FORMATS.find((f) => f[0] === fmt) || [])[2] || MIME_OUT[fmt] || 'application/octet-stream';
     const it = cur();
@@ -1114,7 +1115,7 @@
     }
     if (android) {
       const r = await call('save', name, mime, b64(data));
-      if (r && r.ok) { if (makeCurrent) { dirty = false; clean = work; } renderStatus(); toast(/^image\//.test(mime) ? T('Zapisano w Galerii: Obrazy/Paker/{n}', { n: r.name || name }) : T('Zapisano w Pobranych: Download/Paker/{n}', { n: r.name || name }), 4000); return true; }
+      if (r && r.ok) { if (makeCurrent) { dirty = false; clean = work; } renderStatus(); toast(/^image\//.test(mime) ? T('Zapisano „{n}”.', { n: outDir() + '/' + (r.name || name) }) : T('Zapisano w Pobranych: Download/Paker/{n}', { n: r.name || name }), 4000); return true; }
       toast(T('Nie udało się zapisać pliku.')); return false;
     }
     if (window.showSaveFilePicker) {
@@ -1402,7 +1403,7 @@
       if (zipFiles.length) download('Paker-' + new Date().toISOString().slice(0, 10) + '.zip', new Blob([C.zip(zipFiles)], { type: 'application/zip' }));
       running = false;
       if (!$('#bpr')) return;
-      $('#bpr').value = 1; $('#bpt').textContent = T('Gotowe: {a}, błędy: {b}', { a: num(ok), b: num(bad) }) + (android ? ' – ' + T('Galeria: Obrazy/Paker') : '');
+      $('#bpr').value = 1; $('#bpt').textContent = T('Gotowe: {a}, błędy: {b}', { a: num(ok), b: num(bad) }) + (android ? ' – ' + outDir() : '');
       $('#bok').disabled = false; $('#bno').textContent = T('Zamknij');
       if (outDir) D.showFile(outDir);
     };
@@ -1444,7 +1445,7 @@
   /* Zapis wielu plików: komputer – folder, przeglądarka – folder albo ZIP, Android – Galeria/Pobrane */
   async function saveMany(files, zipName) {
     if (desktop) { const dir = await D.pickFolder(); if (!dir) return false; for (const f of files) await D.write(D.join(dir, f.name), f.data); D.showFile(dir); return true; }
-    if (android) { for (const f of files) await call('save', f.name, f.mime || C.mimeOf(f.name), b64(f.data)); toast(T('Galeria: Obrazy/Paker')); return true; }
+    if (android) { for (const f of files) await call('save', f.name, f.mime || C.mimeOf(f.name), b64(f.data)); toast(outDir()); return true; }
     if (window.showDirectoryPicker) {
       try { const dir = await window.showDirectoryPicker({ mode: 'readwrite' }); for (const f of files) { const h = await dir.getFileHandle(f.name, { create: true }); const w = await h.createWritable(); await w.write(f.data); await w.close(); } return true; }
       catch (e) { if (e && e.name === 'AbortError') return false; }
@@ -1841,7 +1842,7 @@
         } catch (e) { bad++; }
       }
       busy(false);
-      toast(T('Gotowe: {a}, błędy: {b}', { a: num(ok), b: num(bad) }) + (android ? ' – ' + T('Galeria: Obrazy/Paker') : ''), 4000);
+      toast(T('Gotowe: {a}, błędy: {b}', { a: num(ok), b: num(bad) }) + (android ? ' – ' + outDir() : ''), 4000);
       if (!dirty) show(idx, true);
     };
   }
@@ -2429,7 +2430,7 @@
           x.blob = null; decoded.delete(x); x.size = out.length; ok++;
         } catch (e) { bad++; }
       }
-      busy(false); toast(T('Gotowe: {a}, błędy: {b}', { a: num(ok), b: num(bad) }) + (android ? ' – ' + T('Galeria: Obrazy/Paker') : ''), 4000);
+      busy(false); toast(T('Gotowe: {a}, błędy: {b}', { a: num(ok), b: num(bad) }) + (android ? ' – ' + outDir() : ''), 4000);
       if (!dirty) show(idx, true);
     };
     $('#mok').onclick = () => { const f = { desc: $('#md').value.trim(), artist: $('#ma').value.trim(), copyright: $('#mc').value.trim() }; store.set('metaDef', { artist: f.artist, copyright: f.copyright }); run((bytes) => C.setExifText(bytes, f)); };

@@ -30,3 +30,4 @@ contextBridge.exposeInMainWorld('paker', {
   onClose: (cb) => { ipcRenderer.on('closeReq', () => cb()); },
   closeNow: () => ipcRenderer.send('closeNow'),
 });
+contextBridge.exposeInMainWorld('pakerFolder', (a) => ipcRenderer.invoke('paker-folder', a));

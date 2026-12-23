@@ -7,6 +7,7 @@ const { pathToFileURL } = require('url');
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 const fs = require('fs');
 const path = require('path');
+const saveDir = require('./paker-folder')('Zdjęcia', 'Photos'); // Pobrane/Paker/<nazwa>, do zmiany w ustawieniach
 const { execFile } = require('child_process');
 
 let win = null, curLang = '', closing = false, pendingOpen = null;
@@ -102,7 +103,7 @@ else {
   ipcMain.handle('read', async (e, p) => fs.promises.readFile(String(p)));
   ipcMain.handle('write', async (e, p, data) => { const f = String(p); const tmp = f + '.paker-tmp'; await fs.promises.writeFile(tmp, Buffer.from(data)); await fs.promises.rename(tmp, f); return true; });
   ipcMain.handle('saveDialog', async (e, def, ext) => {
-    const r = await dialog.showSaveDialog(win, { defaultPath: String(def || ''), filters: [{ name: String(ext).toUpperCase(), extensions: [String(ext)] }] });
+    const r = await dialog.showSaveDialog(win, { defaultPath: path.isAbsolute(String(def || '')) ? String(def) : path.join(saveDir(), path.basename(String(def || ''))), filters: [{ name: String(ext).toUpperCase(), extensions: [String(ext)] }] });
     return r.canceled ? null : r.filePath;
   });
   ipcMain.handle('trash', async (e, p) => { try { await shell.trashItem(String(p)); return true; } catch { return false; } });

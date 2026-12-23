@@ -86,7 +86,7 @@ Coś nie działa albo czegoś brakuje? **[Napisz albo nagraj wiadomość głosow
 - **Prywatność**: przy zapisie JPG data i aparat mogą zostać, a **lokalizacja GPS jest usuwana**.
 - **Konwersja wsadowa**: wiele zdjęć naraz — format, jakość, rozmiar, maks. rozmiar pliku, szarość, korekta kolorów, wyostrzanie, usuwanie GPS, nazwy plików z numerami; na komputerze także samo zmienianie nazw.
 - **Informacje o zdjęciu**: wymiary, rozmiar, dane **EXIF** (aparat, obiektyw, czas, przysłona, ISO, ogniskowa, data) i **miejsce GPS** na mapie, histogram.
-- Schowek (kopiuj/wklej obraz), drukowanie, ustawianie tapety, a na komputerze także zmiana nazwy, usuwanie do Kosza i „Otwórz za pomocą” w Eksploratorze. Na Androidzie zapis do Galerii (Obrazy/Paker) i udostępnianie.
+- Schowek (kopiuj/wklej obraz), drukowanie, ustawianie tapety, a na komputerze także zmiana nazwy, usuwanie do Kosza i „Otwórz za pomocą” w Eksploratorze. Na Androidzie zapis do Galerii (Pobrane/Paker/Zdjęcia) i udostępnianie.
 - **Skróty klawiszowe** jak w IrfanView (R/L obrót, C kadrowanie, Ctrl+R rozmiar, Shift+U korekta kolorów, Ctrl+G szarość, I informacje, W pokaz slajdów…).
 - Standard Paker: 14 języków, motyw jak w systemie / jasny / ciemny, animowana ikona, okno bez przewijania, „Ostatnio otwierane” (3 pozycje + „Pokaż więcej”), pasek programów Paker na dole.
 

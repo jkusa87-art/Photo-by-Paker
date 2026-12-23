@@ -86,7 +86,7 @@ Something not working or missing? **[Write or record a voice message](https://pa
 - **Privacy**: when saving JPG the date and camera can stay while the **GPS location is removed**.
 - **Batch conversion**: many photos at once — format, quality, size, greyscale, colour correction, sharpening, numbered file names.
 - **Photo info**: dimensions, size, **EXIF** data (camera, lens, exposure, aperture, ISO, focal length, date) and **GPS location** on a map, histogram.
-- Clipboard (copy/paste image), printing, set as wallpaper; on the computer also rename, delete to Recycle Bin and “Open with” in Explorer. On Android: save to Gallery (Pictures/Paker) and share.
+- Clipboard (copy/paste image), printing, set as wallpaper; on the computer also rename, delete to Recycle Bin and “Open with” in Explorer. On Android: save to Gallery (Download/Paker/Photos) and share.
 - IrfanView-style **keyboard shortcuts**.
 - Paker standard: 14 languages, system / light / dark theme, animated icon, no-scroll window, “Recently opened” (3 items + “Show more”), Paker programs bar at the bottom.
 
