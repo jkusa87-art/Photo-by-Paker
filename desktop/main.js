@@ -7,7 +7,7 @@ const { pathToFileURL } = require('url');
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 const fs = require('fs');
 const path = require('path');
-const saveDir = require('./paker-folder')('Zdjęcia', 'Photos'); // Pobrane/Paker/<nazwa>, do zmiany w ustawieniach
+const saveDir = require('./paker-folder')('Zdjęcia', 'Photos'); // Pulpit/Paker/<nazwa>, do zmiany w ustawieniach
 const { execFile } = require('child_process');
 
 let win = null, curLang = '', closing = false, pendingOpen = null;
