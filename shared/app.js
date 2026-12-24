@@ -31,7 +31,7 @@
   const dateFmt = (t) => { try { return new Date(t).toLocaleString(LANG); } catch (e) { return ''; } };
 
   /* ====================== ikony ====================== */
-  const sv = (p, f) => `<svg viewBox="0 0 24 24" aria-hidden="true"${f ? '' : ' fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"'}>${p}</svg>`;
+  const sv = (p, f) => `<svg viewBox="0 0 24 24" aria-hidden="true"${f ? ' fill="currentColor"' : ' fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"'}>${p}</svg>`;
   const ICO = {
     open: sv('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1"/><path d="M3 7v11a2 2 0 0 0 2 2h13l3-9H7l-3 9"/>'),
     folder: sv('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><rect x="8" y="11" width="8" height="6" rx="1"/><circle cx="10.5" cy="13" r=".8"/>'),
