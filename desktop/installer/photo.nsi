@@ -6,7 +6,7 @@ ManifestDPIAware true
 !define PROGID "PakerPhoto.Image"
 !define EXE "Photo by Paker.exe"
 !ifndef VERSION
-  !define VERSION "2.0.9"
+  !define VERSION "2.0.10"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "..\dist\win-unpacked"
