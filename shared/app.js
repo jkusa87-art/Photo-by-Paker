@@ -130,7 +130,7 @@
     </nav>
   </header>
   <div id="update" hidden></div>
-  <main id="stage">
+  <main id="stage" tabindex="0" data-strona>
     <canvas id="cv"></canvas><img id="anim" alt="" hidden>
     <div id="empty"></div>
     <div id="cropbar" hidden></div><div id="drawbar" hidden></div><div id="pickbar" hidden></div>
@@ -1304,7 +1304,7 @@
     if (!list.length) return;
     const el = $('#show'), im = el.querySelector('img'), bar = el.querySelector('.sbar');
     const sec = store.get('sec', 4);
-    el.hidden = false; showI = Math.max(0, idx);
+    el.hidden = false; showI = Math.max(0, idx); document.documentElement.dataset.pilot = 'off';
     bar.innerHTML = `<button type="button" class="ic" id="shp">${ICO.prev}</button><select id="shs">${[2, 3, 4, 5, 8, 10, 15, 30].map((s) => `<option value="${s}"${s === sec ? ' selected' : ''}>${s} s</option>`).join('')}</select><button type="button" class="ic" id="shn">${ICO.next}</button><button type="button" class="ic" id="shx" title="${esc(T('Zamknij'))}">${ICO.x}</button>`;
     try { await el.requestFullscreen(); } catch (e) { /* bez pełnego ekranu */ }
     let urls = [];
@@ -1321,7 +1321,7 @@
       } catch (e) { /* pomiń */ }
       showTm = setTimeout(() => step(1), (+$('#shs').value || sec) * 1000);
     };
-    const stop = () => { clearTimeout(showTm); el.hidden = true; urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; im.removeAttribute('src'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); document.removeEventListener('keydown', key, true); document.removeEventListener('fullscreenchange', fsch); };
+    const stop = () => { clearTimeout(showTm); el.hidden = true; delete document.documentElement.dataset.pilot; urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; im.removeAttribute('src'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); document.removeEventListener('keydown', key, true); document.removeEventListener('fullscreenchange', fsch); };
     const key = (e) => { e.stopPropagation(); if (e.key === 'Escape') stop(); else if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); step(1); } else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1); } };
     const fsch = () => { if (!document.fullscreenElement) stop(); };
     document.addEventListener('keydown', key, true);
