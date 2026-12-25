@@ -88,6 +88,7 @@ class MainActivity : Activity() {
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.url.host == HOST) return false
+                if (!request.isForMainFrame && request.url.scheme == "https" && request.url.host == "pakersoft.com") return false // instrukcja w ramce
                 openExternal(request.url.toString()); return true
             }
         }

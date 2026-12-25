@@ -450,11 +450,11 @@
       <img class="anim big" src="icon-anim.webp" alt="">
       <h1>${esc(NAME)}</h1>
       <p>${esc(android ? T('Otwórz zdjęcie albo cały folder.') : T('Przeciągnij tutaj zdjęcie albo folder, albo kliknij Otwórz.'))}</p>
-      <div class="row center"><button type="button" class="btn" id="eOpen">${ICO.open}<span>${esc(T('Otwórz zdjęcie'))}</span></button>${$('#bFolder') ? `<button type="button" class="btn off" id="eFolder">${ICO.folder}<span>${esc(T('Otwórz folder'))}</span></button>` : ''}</div>
+      <div class="row center"><button type="button" class="btn" id="eOpen">${ICO.open}<span>${esc(T('Otwórz zdjęcie'))}</span></button>${$('#bFolder') ? `<button type="button" class="btn off" id="eFolder">${ICO.folder}<span>${esc(T('Otwórz folder'))}</span></button>` : ''}<button type="button" class="btn off" id="howTo">${ICO.about}<span>${esc(T('Jak to działa'))}</span></button></div>
       ${n ? `<div class="recent"><b>${esc(T('Ostatnio otwierane'))}</b><div class="rl">${shown.map((r, i) => `<button type="button" class="rc" data-i="${i}" title="${esc(r.path || r.name)}">${r.thumb ? `<img src="${esc(r.thumb)}" alt="">` : `<span class="ph">${ICO.open}</span>`}<span>${esc(r.name)}</span></button>`).join('')}</div>
       ${n > 3 ? `<button type="button" class="more" id="eMore">${esc(recentOpen ? T('Pokaż mniej') : T('Pokaż więcej'))}</button>` : ''}</div>` : ''}
     </div>`;
-    $('#eOpen').onclick = openFiles;
+    $('#eOpen').onclick = openFiles; $('#howTo').onclick = guide;
     if ($('#eFolder')) $('#eFolder').onclick = openFolder;
     if ($('#eMore')) $('#eMore').onclick = () => { recentOpen = !recentOpen; renderEmpty(); };
     e.querySelectorAll('.rc').forEach((b) => { b.onclick = () => openRecent(recent[+b.dataset.i]); });
@@ -531,11 +531,19 @@
     s.querySelectorAll('.stars [data-r]').forEach((b) => { b.onclick = () => setMark(it, { r: mk.r === +b.dataset.r ? 0 : +b.dataset.r }); });
     $('#lbl').onclick = () => { const L = ['', 'red', 'yellow', 'green', 'blue', 'purple']; setMark(it, { l: L[(L.indexOf(mk.l || '') + 1) % L.length] }); };
   }
+  /* Przyciski, które nie mieszczą się na pasku, przechodzą do menu „Więcej” (inaczej chowały się pod gwiazdką i zębatką) */
+  const FIT = ['bOne', 'bFull', 'bInfo', 'bRedo', 'bFit', 'bZout', 'bZin', 'bFlip', 'bRotL', 'bResize', 'bShow', 'bFolder', 'bSaveAs', 'bBatch', 'bDraw', 'bPrev', 'bNext', 'bTools'];
+  function fitTools() {
+    const n = $('#tools'); n.querySelectorAll('.nofit').forEach((b) => b.classList.remove('nofit'));
+    for (const id of FIT) { if (n.scrollWidth <= n.clientWidth + 1) break; const b = $('#' + id); if (b) b.classList.add('nofit'); }
+  }
+  new ResizeObserver(fitTools).observe($('#tools'));
   function updateButtons() {
     const has = !!work, many = list.length > 1;
     const dis = { bSave: !has, bSaveAs: !has, bPrev: !many, bNext: !many, bZout: !has, bZin: !has, bFit: !has, bOne: !has, bRotL: !has, bRotR: !has, bFlip: !has, bCrop: !has, bResize: !has, bAdjust: !has, bFx: !has, bDraw: !has, bUndo: !hist.length, bRedo: !redo.length, bShow: !has, bFull: !has, bInfo: !has };
     for (const k in dis) { const b = $('#' + k); if (b) b.disabled = dis[k]; }
     $('#bCrop').classList.toggle('on', cropMode); $('#bDraw').classList.toggle('on', drawMode);
+    fitTools();
   }
 
   /* ====================== powiększenie i przesuwanie ====================== */
@@ -780,7 +788,7 @@
   function openMenu(anchor, items) {
     const m = $('#menu');
     m.innerHTML = items.filter(Boolean).map((it, i) => it[0] === '-' ? '<i class="ms"></i>' : `<button type="button" data-i="${i}"${it[3] ? ' disabled' : ''}>${it[2] || ''}<span>${esc(it[1])}</span>${it[4] ? `<kbd>${esc(it[4])}</kbd>` : ''}</button>`).join('');
-    m.hidden = false;
+    m.hidden = false; m.scrollTop = 0;
     const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
     m.style.left = Math.max(6, Math.min(window.innerWidth - mw - 6, r.left)) + 'px';
     m.style.top = Math.max(6, Math.min(window.innerHeight - mh - 6, r.bottom + 4)) + 'px';
@@ -796,7 +804,7 @@
   }
   function moreMenu() {
     const it = cur(), has = !!work;
-    const extra = narrow() ? OPT.map((id) => { const b = $('#' + id); return b ? [id, b.title, b.innerHTML, b.disabled, '', () => b.click()] : null; }).filter(Boolean).concat([['-']]) : [];
+    const out = OPT.map((id) => $('#' + id)).filter((b) => b && !b.offsetWidth && (narrow() || b.classList.contains('nofit'))), extra = out.length ? out.map((b) => [b.id, b.title, b.innerHTML, b.disabled, '', () => b.click()]).concat([['-']]) : [];
     openMenu($('#bMore'), extra.concat([
       ['copy', T('Kopiuj do schowka'), ICO.copy, !has, 'Ctrl+C', copyImg],
       ['paste', T('Wklej ze schowka'), ICO.paste, false, 'Ctrl+V', pasteImg],
@@ -809,9 +817,18 @@
       desktop ? ['del', T('Usuń plik (do Kosza)'), ICO.trash, !(it && it.path), 'Del', deleteFile] : null,
       ['-'],
       ['thumbs', thumbsOn ? T('Ukryj miniatury') : T('Pokaż miniatury'), ICO.thumbs, false, 'T', () => { thumbsOn = !thumbsOn; store.set('thumbs', thumbsOn); renderStrip(); }],
+      ['how', T('Jak to działa'), ICO.about, false, '', guide],
       ['keys', T('Skróty klawiszowe'), ICO.about, false, 'F1', keysDlg],
       ['about', T('O programie'), ICO.info, false, '', about],
     ]));
+  }
+
+  /* ====================== instrukcja „Jak to działa” (wspólna: pakersoft.com/pomoc) ====================== */
+  function guide() {
+    const title = T('Jak to działa');
+    if (!navigator.onLine) { toast(T('Do obejrzenia instrukcji potrzebny jest internet.')); return; }
+    openDialog(title, `<iframe title="${esc(title)}" src="https://pakersoft.com/pomoc/?app=photo&amp;embed=1&amp;lang=${LANG}&amp;theme=${document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'}"></iframe>`, 'guide');
+    $('#dlg .x').focus();
   }
 
   /* ====================== rysowanie i opisy ====================== */
