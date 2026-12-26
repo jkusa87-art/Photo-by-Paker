@@ -14,7 +14,7 @@
     "dist:mac": "node sync.js && electron-builder --mac dmg --arm64 --x64"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
+    "electron": "45.8.2",
     "electron-builder": "^25.1.8"
   },
   "build": {
