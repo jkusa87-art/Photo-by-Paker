@@ -46,7 +46,7 @@ jobs:
           for line in lines:
               if 'certificate SHA-256 digest:' not in line or 'signer' not in line.lower():
                   continue
-              m = re.fullmatch(r'\s*(?:V[0-9.]+\s+)?Signer(?:\s+#1)? certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*', line, re.I)
+              m = re.fullmatch(r'\s*(?:V[0-9.]+\s+)?Signer(?:\s+#1)?:? certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*', line, re.I)
               if not m:
                   raise SystemExit('Unexpected signer digest line: ' + line)
               digests.append(m.group(1).lower())
