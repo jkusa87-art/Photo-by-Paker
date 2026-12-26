@@ -23,6 +23,7 @@
     "executableName": "Photo by Paker",
     "files": [
       "main.js",
+      "ipc-guard.cjs",
       "paker-folder.js", "preload.js",
       "app/**/*",
       "icon.png"

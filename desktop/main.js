@@ -7,10 +7,12 @@ const { pathToFileURL } = require('url');
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 const fs = require('fs');
 const path = require('path');
-const saveDir = require('./paker-folder')('Zdjęcia', 'Photos'); // Pulpit/Paker/<nazwa>, do zmiany w ustawieniach
 const { execFile } = require('child_process');
 
 let win = null, curLang = '', closing = false, pendingOpen = null;
+const { guardIPC } = require('./ipc-guard.cjs');
+const guardedIPC = guardIPC(ipcMain, () => win && !win.isDestroyed() ? win.webContents : null);
+const saveDir = require('./paker-folder')('Zdjęcia', 'Photos', undefined, guardedIPC.authorize);
 const OK_URL = /^(https?:|mailto:)/i;
 const EXT = ['jpg', 'jpeg', 'jfif', 'pjpeg', 'png', 'apng', 'gif', 'webp', 'bmp', 'dib', 'ico', 'cur', 'avif', 'svg', 'heic', 'heif', 'hif', 'tif', 'tiff', 'dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'orf', 'rw2', 'raf', 'pef', 'srw', 'x3f', '3fr', 'erf', 'kdc', 'mrw', 'iiq', 'rwl'];
 const isImg = (p) => EXT.includes(path.extname(p).slice(1).toLowerCase());
@@ -79,41 +81,41 @@ else {
   });
   app.on('open-file', (e, p) => { e.preventDefault(); if (win) win.webContents.send('open', p); else pendingOpen = p; });
 
-  ipcMain.on('sync', (e, k) => {
+  guardedIPC.on('sync', (e, k) => {
     e.returnValue = k === 'version' ? app.getVersion() : k === 'platform' ? process.platform : k === 'sep' ? path.sep : k === 'initial' ? (() => { const p = pendingOpen; pendingOpen = null; return p; })() : null;
   });
-  ipcMain.on('setLang', (e, l) => { curLang = String(l); if (win) win.setTitle(appTitle(curLang)); });
-  ipcMain.on('openUrl', (e, u) => { if (OK_URL.test(String(u))) shell.openExternal(String(u)); });
-  ipcMain.on('closeNow', () => { closing = true; if (win) win.close(); });
-  ipcMain.handle('openFiles', async () => {
+  guardedIPC.on('setLang', (e, l) => { curLang = String(l); if (win) win.setTitle(appTitle(curLang)); });
+  guardedIPC.on('openUrl', (e, u) => { if (OK_URL.test(String(u))) shell.openExternal(String(u)); });
+  guardedIPC.on('closeNow', () => { closing = true; if (win) win.close(); });
+  guardedIPC.handle('openFiles', async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: FILTERS() });
     return r.canceled ? null : r.filePaths.map(info).filter(Boolean);
   });
-  ipcMain.handle('openFolder', async () => {
+  guardedIPC.handle('openFolder', async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
     return r.canceled || !r.filePaths[0] ? null : listFolder(r.filePaths[0]);
   });
-  ipcMain.handle('pickFolder', async () => {
+  guardedIPC.handle('pickFolder', async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0] || null;
   });
-  ipcMain.handle('listDir', (e, p) => { p = String(p); try { if (fs.statSync(p).isDirectory()) return listFolder(p); } catch { return []; } return listFolder(path.dirname(p)); });
-  ipcMain.handle('listFolder', (e, p) => listFolder(String(p)));
-  ipcMain.handle('stat', (e, p) => { try { const st = fs.statSync(String(p)); return { dir: st.isDirectory(), size: st.size }; } catch { return null; } });
-  ipcMain.handle('read', async (e, p) => fs.promises.readFile(String(p)));
-  ipcMain.handle('write', async (e, p, data) => { const f = String(p); const tmp = f + '.paker-tmp'; await fs.promises.writeFile(tmp, Buffer.from(data)); await fs.promises.rename(tmp, f); return true; });
-  ipcMain.handle('saveDialog', async (e, def, ext) => {
+  guardedIPC.handle('listDir', (e, p) => { p = String(p); try { if (fs.statSync(p).isDirectory()) return listFolder(p); } catch { return []; } return listFolder(path.dirname(p)); });
+  guardedIPC.handle('listFolder', (e, p) => listFolder(String(p)));
+  guardedIPC.handle('stat', (e, p) => { try { const st = fs.statSync(String(p)); return { dir: st.isDirectory(), size: st.size }; } catch { return null; } });
+  guardedIPC.handle('read', async (e, p) => fs.promises.readFile(String(p)));
+  guardedIPC.handle('write', async (e, p, data) => { const f = String(p); const tmp = f + '.paker-tmp'; await fs.promises.writeFile(tmp, Buffer.from(data)); await fs.promises.rename(tmp, f); return true; });
+  guardedIPC.handle('saveDialog', async (e, def, ext) => {
     const r = await dialog.showSaveDialog(win, { defaultPath: path.isAbsolute(String(def || '')) ? String(def) : path.join(saveDir(), path.basename(String(def || ''))), filters: [{ name: String(ext).toUpperCase(), extensions: [String(ext)] }] });
     return r.canceled ? null : r.filePath;
   });
-  ipcMain.handle('trash', async (e, p) => { try { await shell.trashItem(String(p)); return true; } catch { return false; } });
-  ipcMain.handle('rename', async (e, p, n) => {
+  guardedIPC.handle('trash', async (e, p) => { try { await shell.trashItem(String(p)); return true; } catch { return false; } });
+  guardedIPC.handle('rename', async (e, p, n) => {
     const src = String(p), name = path.basename(String(n)), dst = path.join(path.dirname(src), name);
     if (!name || fs.existsSync(dst)) return null;
     try { await fs.promises.rename(src, dst); return dst; } catch { return null; }
   });
   /* przeniesienie lub kopia do folderu (tworzy foldery, nie nadpisuje istniejących plików) */
-  ipcMain.handle('moveTo', async (e, src, dir, copy) => {
+  guardedIPC.handle('moveTo', async (e, src, dir, copy) => {
     try {
       const s0 = String(src), d0 = String(dir); await fs.promises.mkdir(d0, { recursive: true });
       const ext = path.extname(s0), stem = path.basename(s0, ext); let dst = path.join(d0, stem + ext);
@@ -123,8 +125,8 @@ else {
       return dst;
     } catch { return null; }
   });
-  ipcMain.on('showFile', (e, f) => { try { const p = String(f); if (fs.statSync(p).isDirectory()) shell.openPath(p); else shell.showItemInFolder(p); } catch { /* brak pliku */ } });
-  ipcMain.handle('wallpaper', async (e, data) => {
+  guardedIPC.on('showFile', (e, f) => { try { const p = String(f); if (fs.statSync(p).isDirectory()) shell.openPath(p); else shell.showItemInFolder(p); } catch { /* brak pliku */ } });
+  guardedIPC.handle('wallpaper', async (e, data) => {
     try {
       const dir = path.join(app.getPath('userData'), 'wallpaper'); fs.mkdirSync(dir, { recursive: true });
       const f = path.join(dir, 'paker-wallpaper-' + Date.now() + '.jpg');
@@ -136,13 +138,13 @@ else {
 
   /* zrzut ekranu: okno programu chowa się na czas zdjęcia */
   const fullSize = () => { const d = screen.getPrimaryDisplay(); return { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) }; };
-  ipcMain.handle('captureList', async () => {
+  guardedIPC.handle('captureList', async () => {
     try {
       const src = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 320, height: 200 } });
       return src.filter((x) => x.name && !x.thumbnail.isEmpty() && (!win || x.id !== win.getMediaSourceId())).map((x) => ({ id: x.id, name: x.name, thumb: x.thumbnail.toDataURL() }));
     } catch { return []; }
   });
-  ipcMain.handle('capture', async (e, id, delay) => {
+  guardedIPC.handle('capture', async (e, id, delay) => {
     const wasVisible = win && win.isVisible();
     try {
       if (wasVisible) win.hide();
