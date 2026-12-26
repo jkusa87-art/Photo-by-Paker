@@ -36,7 +36,24 @@ jobs:
             p="verify/v2.0.$v/Photo-Android.apk"
             "$BT/apksigner" verify --print-certs "$p" > "cert-$v.txt"
             cat "cert-$v.txt"
-            grep -F 'Signer #1 certificate SHA-256 digest: 41cfeca5c189ed0f0ecea3f90f7b012234dab2f45ddd4f7878f026061ae8f03e' "cert-$v.txt"
+            # Build-tools 37 labels signer output by signature scheme (e.g. V2 Signer).
+            # Require all reported signer fingerprints to equal the pinned production key.
+            python3 - "cert-$v.txt" <<'PY'
+          import re, sys, pathlib
+          expected = '41cfeca5c189ed0f0ecea3f90f7b012234dab2f45ddd4f7878f026061ae8f03e'
+          lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
+          digests = []
+          for line in lines:
+              if 'certificate SHA-256 digest:' not in line or 'signer' not in line.lower():
+                  continue
+              m = re.fullmatch(r'\s*(?:V[0-9.]+\s+)?Signer(?:\s+#1)? certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*', line, re.I)
+              if not m:
+                  raise SystemExit('Unexpected signer digest line: ' + line)
+              digests.append(m.group(1).lower())
+          if not digests or any(d != expected for d in digests):
+              raise SystemExit('Missing or mismatched production certificate')
+          print('PASS pinned production signer across reported schemes')
+          PY
             "$BT/aapt2" dump badging "$p" > "badging-$v.txt"
             head -1 "badging-$v.txt"
             grep -F "package: name='io.github.jkusa87art.photo' versionCode='200$v' versionName='2.0.$v'" "badging-$v.txt"
