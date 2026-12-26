@@ -1,0 +1,116 @@
+name: Independent catalogue verification Photo 2.0.16
+on:
+  push:
+    branches: ['verify-catalog-photo-v2.0.16']
+permissions:
+  contents: read
+jobs:
+  public-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download exact pinned public files and verify
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, hashlib, subprocess
+          for a in json.load(open('tests/catalog-photo-2.0.16.json')):
+              p=pathlib.Path('verify')/a['tag']/a['name']
+              p.parent.mkdir(parents=True,exist_ok=True)
+              subprocess.run(['curl','--fail','--silent','--show-error','--location','--proto','=https','--max-time','180','-o',str(p),a['url']],check=True)
+              with p.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+              assert p.stat().st_size==a['size'] and 'sha256:'+digest==a['digest'], p
+              print('PASS',p,digest)
+          PY
+          cd verify/v2.0.16
+          sha256sum --strict -c SHA256SUMS.txt
+          cmp Photo-Windows.exe Photo-Setup-2.0.16.exe
+      - name: APK signer continuity and version
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for v in 15 16; do
+            p="verify/v2.0.$v/Photo-Android.apk"
+            "$BT/apksigner" verify --print-certs "$p" > "cert-$v.txt"
+            cat "cert-$v.txt"
+            grep -F 'Signer #1 certificate SHA-256 digest: 41cfeca5c189ed0f0ecea3f90f7b012234dab2f45ddd4f7878f026061ae8f03e' "cert-$v.txt"
+            "$BT/aapt2" dump badging "$p" > "badging-$v.txt"
+            head -1 "badging-$v.txt"
+            grep -F "package: name='io.github.jkusa87art.photo' versionCode='200$v' versionName='2.0.$v'" "badging-$v.txt"
+          done
+  windows-upgrade:
+    needs: public-assets
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify installers, scan with Defender, isolated upgrade and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = Get-Content tests/catalog-photo-2.0.16.json -Raw | ConvertFrom-Json
+          $files = @{}
+          foreach ($a in $manifest | Where-Object name -eq 'Photo-Windows.exe') {
+            $p = Join-Path $env:RUNNER_TEMP ("Photo-" + $a.tag + ".exe")
+            Invoke-WebRequest -Uri $a.url -OutFile $p
+            if ((Get-Item $p).Length -ne $a.size -or ("sha256:" + (Get-FileHash $p -Algorithm SHA256).Hash.ToLowerInvariant()) -ne $a.digest) { throw 'hash or size mismatch' }
+            $sig = Get-AuthenticodeSignature $p
+            Write-Host "$($a.tag) Authenticode: $($sig.Status)"
+            if ($sig.Status -notin @('Valid','NotSigned')) { throw 'unexpected signature state' }
+            $files[$a.tag] = $p
+          }
+          $mp = Get-MpComputerStatus
+          if (-not $mp.AntivirusEnabled -or -not $mp.RealTimeProtectionEnabled) { throw 'Defender not active; hold' }
+          foreach ($p in $files.Values) { Start-MpScan -ScanType CustomScan -ScanPath $p }
+          foreach ($d in @(Get-MpThreatDetection -ErrorAction Stop)) {
+            foreach ($p in $files.Values) {
+              if (($d.Resources -join ' ') -like "*$p*") { throw 'matching Defender detection' }
+            }
+          }
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PakerPhoto'
+          $loc = Join-Path $env:ProgramFiles 'Photo by Paker'
+          $exe = Join-Path $loc 'Photo by Paker.exe'
+          if ((Test-Path $key) -or (Test-Path $loc)) { throw 'runner not clean' }
+          $rule = 'PhotoCatalogOffline'
+          function Install-Version($tag) {
+            $p = Start-Process -FilePath $files[$tag] -ArgumentList '/S' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
+            if ((Get-ItemProperty $key).DisplayVersion -ne $tag.TrimStart('v') -or -not (Test-Path $exe)) { throw 'version or exe missing' }
+          }
+          try {
+            New-NetFirewallRule -DisplayName $rule -Direction Outbound -Program $exe -Action Block -Profile Any | Out-Null
+            Install-Version 'v2.0.15'
+            Install-Version 'v2.0.16'
+            $p = Start-Process -FilePath $exe -PassThru
+            $visible = $false
+            for ($i=0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              $p.Refresh()
+              if ($p.HasExited) { throw 'app exited before startup check' }
+              if ($p.MainWindowHandle -ne 0) { $visible = $true; break }
+            }
+            if (-not $visible) { throw 'visible window not proven in runner session' }
+            Start-Sleep -Seconds 5
+            $p.Refresh()
+            if ($p.HasExited -or $p.MainWindowHandle -eq 0) { throw 'window not persistent' }
+            Stop-Process -Id $p.Id -Force
+            $un = Start-Process -FilePath (Join-Path $loc 'Odinstaluj.exe') -ArgumentList '/S' -Wait -PassThru
+            if ($un.ExitCode -ne 0) { throw 'uninstall failed' }
+            Start-Sleep -Seconds 5
+            if ((Test-Path $key) -or (Test-Path $exe)) { throw 'uninstall residue' }
+            $shell = New-Object -ComObject WScript.Shell
+            foreach ($folder in @([Environment]::GetFolderPath('CommonPrograms'),[Environment]::GetFolderPath('CommonDesktopDirectory'),[Environment]::GetFolderPath('Desktop'))) {
+              foreach ($link in Get-ChildItem -LiteralPath $folder -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue) {
+                if ($shell.CreateShortcut($link.FullName).TargetPath -eq $exe) { throw "shortcut residue: $($link.Name)" }
+              }
+            }
+            Write-Host 'PASS upgrade, persistent window, uninstall, shortcuts; app outbound blocked; no real photos used'
+          } finally {
+            Get-Process -Name 'Photo by Paker' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
+          }

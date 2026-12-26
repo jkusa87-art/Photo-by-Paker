@@ -1,0 +1,65 @@
+[
+  {
+    "tag": "v2.0.16",
+    "name": "Photo-Android.apk",
+    "size": 55571956,
+    "digest": "sha256:27ee75a95c45b26b3c925bb052be9215e730359178df424fbdb6f472b3374ee7",
+    "url": "https://github.com/jkusa87-art/Photo-by-Paker/releases/download/v2.0.16/Photo-Android.apk"
+  },
+  {
+    "tag": "v2.0.16",
+    "name": "Photo-Linux.AppImage",
+    "size": 162273881,
+    "digest": "sha256:d88c243145c90adfa38a616c186a8107489b787a595090b7058bbb2ffd3605cc",
+    "url": "https://github.com/jkusa87-art/Photo-by-Paker/releases/download/v2.0.16/Photo-Linux.AppImage"
+  },
+  {
+    "tag": "v2.0.16",
+    "name": "Photo-macOS-AppleSilicon.dmg",
+    "size": 152681661,
+    "digest": "sha256:2ee7d7adc96845bf085715c80ac22335e739c66d6b92f85f724cdec69e0bbda0",
+    "url": "https://github.com/jkusa87-art/Photo-by-Paker/releases/download/v2.0.16/Photo-macOS-AppleSilicon.dmg"
+  },
+  {
+    "tag": "v2.0.16",
+    "name": "Photo-macOS-Intel.dmg",
+    "size": 157302240,
+    "digest": "sha256:13445661937103cb86d88b203816c99cd01094bcab8e5a7324058801f7195e0d",
+    "url": "https://github.com/jkusa87-art/Photo-by-Paker/releases/download/v2.0.16/Photo-macOS-Intel.dmg"
+  },
+  {
+    "tag": "v2.0.16",
+    "name": "Photo-Setup-2.0.16.exe",
+    "size": 130575723,
+    "digest": "sha256:7e0e4e792328495ff62a64f5b2675111651cd020ba584d11d29b30f6ec14f7aa",
+    "url": "https://github.com/jkusa87-art/Photo-by-Paker/releases/download/v2.0.16/Photo-Setup-2.0.16.exe"
+  },
+  {
+    "tag": "v2.0.16",
+    "name": "Photo-Windows.exe",
+    "size": 130575723,
+    "digest": "sha256:7e0e4e792328495ff62a64f5b2675111651cd020ba584d11d29b30f6ec14f7aa",
+    "url": "https://github.com/jkusa87-art/Photo-by-Paker/releases/download/v2.0.16/Photo-Windows.exe"
+  },
+  {
+    "tag": "v2.0.16",
+    "name": "SHA256SUMS.txt",
+    "size": 527,
+    "digest": "sha256:d464e119cec16518954999cd0f70d8eb7bfbb5089b765da35caff4b9ff9d748e",
+    "url": "https://github.com/jkusa87-art/Photo-by-Paker/releases/download/v2.0.16/SHA256SUMS.txt"
+  },
+  {
+    "tag": "v2.0.15",
+    "name": "Photo-Android.apk",
+    "size": 55571952,
+    "digest": "sha256:d67623cbb943a7a3b48ea87ddf768e425d04078a10bdf684c81d7fd9d585e6a7",
+    "url": "https://github.com/jkusa87-art/Photo-by-Paker/releases/download/v2.0.15/Photo-Android.apk"
+  },
+  {
+    "tag": "v2.0.15",
+    "name": "Photo-Windows.exe",
+    "size": 130571893,
+    "digest": "sha256:46c366fb46abb52e6fe8e5fd78637fd8fc86ce33e9beb137065bef2b1d18d999",
+    "url": "https://github.com/jkusa87-art/Photo-by-Paker/releases/download/v2.0.15/Photo-Windows.exe"
+  }
+]
