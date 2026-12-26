@@ -66,6 +66,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Require active real-time protection on disposable hosted runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Only disposable GitHub-hosted runner allowed' }
+          $mp = Get-MpComputerStatus
+          if (-not $mp.AntivirusEnabled) { throw 'Defender antivirus unavailable; hold' }
+          if (-not $mp.RealTimeProtectionEnabled) {
+            # Enable protection only; never change exclusions, tamper protection,
+            # policy, or services to force a runner to pass.
+            Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop
+            for ($i=0; $i -lt 10; $i++) {
+              if ((Get-MpComputerStatus).RealTimeProtectionEnabled) { break }
+              Start-Sleep -Seconds 2
+            }
+          }
+          $mp = Get-MpComputerStatus
+          if (-not $mp.AntivirusEnabled -or -not $mp.RealTimeProtectionEnabled) { throw 'Defender still not active; hold before download' }
+          Write-Host 'Defender antivirus and real-time protection active before download'
       - name: Verify installers, scan with Defender, isolated upgrade and uninstall
         shell: pwsh
         run: |
