@@ -8,6 +8,21 @@
   const APP_NAMES = {"pl": "Przeglądarka i Edytor Zdjęć by Paker", "en": "Photo Viewer & Editor by Paker", "de": "Bildbetrachter & Editor by Paker", "fr": "Visionneuse et Éditeur Photo by Paker", "es": "Visor y Editor de Fotos by Paker", "it": "Visualizzatore ed Editor Foto by Paker", "pt": "Visualizador e Editor de Fotos by Paker", "nl": "Fotoviewer & Editor by Paker", "cs": "Prohlížeč a Editor Fotek by Paker", "sk": "Prehliadač a Editor Fotiek by Paker", "uk": "Переглядач і Редактор Фото by Paker", "ru": "Просмотрщик и Редактор Фото by Paker", "tr": "Fotoğraf Görüntüleyici ve Düzenleyici by Paker", "zh": "照片查看与编辑 by Paker"};
   const CODES = ["en", "de", "fr", "es", "it", "pt", "nl", "cs", "sk", "uk", "ru", "tr", "zh"];
   const D = {
+"Mapa lokalna bez podkładu ulic. Współrzędne i miniatury nie są wysyłane przez tę funkcję.": [
+"Local map without a street basemap. This feature does not send coordinates or thumbnails.",
+"Lokale Karte ohne Straßenhintergrund. Diese Funktion sendet keine Koordinaten oder Vorschaubilder.",
+"Carte locale sans fond de rues. Cette fonction n’envoie ni coordonnées ni miniatures.",
+"Mapa local sin fondo de calles. Esta función no envía coordenadas ni miniaturas.",
+"Mappa locale senza mappa stradale. Questa funzione non invia coordinate né miniature.",
+"Mapa local sem fundo de ruas. Esta função não envia coordenadas nem miniaturas.",
+"Lokale kaart zonder stratenkaart. Deze functie verstuurt geen coördinaten of miniaturen.",
+"Místní mapa bez uličního podkladu. Tato funkce neodesílá souřadnice ani náhledy.",
+"Lokálna mapa bez uličného podkladu. Táto funkcia neodosiela súradnice ani náhľady.",
+"Локальна карта без вуличної підкладки. Ця функція не надсилає координати чи мініатюри.",
+"Локальная карта без подложки улиц. Эта функция не отправляет координаты или миниатюры.",
+"Sokak altlığı olmayan yerel harita. Bu özellik koordinatları veya küçük resimleri göndermez.",
+"本地地图，不含街道底图。此功能不会发送坐标或缩略图。"
+],
 "Anuluj": [
 "Cancel",
 "Abbrechen",
@@ -7762,21 +7777,6 @@
 "Для просмотра инструкции нужен интернет.",
 "Kılavuzu görmek için internet gerekir.",
 "查看指南需要联网。"
-],
-"Mapa lokalna bez podkładu ulic. Współrzędne i miniatury nie są wysyłane przez tę funkcję.": [
-"Local map without a street basemap. This feature does not send coordinates or thumbnails.",
-"Lokale Karte ohne Straßenhintergrund. Diese Funktion sendet keine Koordinaten oder Vorschaubilder.",
-"Carte locale sans fond de rues. Cette fonction n’envoie ni coordonnées ni miniatures.",
-"Mapa local sin fondo de calles. Esta función no envía coordenadas ni miniaturas.",
-"Mappa locale senza mappa stradale. Questa funzione non invia coordinate né miniature.",
-"Mapa local sem fundo de ruas. Esta função não envia coordenadas nem miniaturas.",
-"Lokale kaart zonder stratenkaart. Deze functie verstuurt geen coördinaten of miniaturen.",
-"Místní mapa bez uličního podkladu. Tato funkce neodesílá souřadnice ani náhledy.",
-"Lokálna mapa bez uličného podkladu. Táto funkcia neodosiela súradnice ani náhľady.",
-"Локальна карта без вуличної підкладки. Ця функція не надсилає координати чи мініатюри.",
-"Локальная карта без подложки улиц. Эта функция не отправляет координаты или миниатюры.",
-"Sokak altlığı olmayan yerel harita. Bu özellik koordinatları veya küçük resimleri göndermez.",
-"本地地图，不含街道底图。此功能不会发送坐标或缩略图。"
 ]
 };
   function pick(saved, system) {
