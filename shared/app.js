@@ -1246,10 +1246,9 @@
       m.focal ? [T('Ogniskowa'), (+m.focal).toFixed(0) + ' mm' + (m.focal35 ? ` (${m.focal35} mm ${T('dla pełnej klatki')})` : '')] : null,
       m.flash != null ? [T('Lampa błyskowa'), m.flash & 1 ? T('tak') : T('nie')] : null,
       m.software ? [T('Program'), m.software] : null,
-      m.lat != null ? [T('Miejsce (GPS)'), `<a href="https://www.openstreetmap.org/?mlat=${m.lat}&mlon=${m.lon}#map=15/${m.lat}/${m.lon}" target="_blank" rel="noopener" data-u="1">${m.lat}, ${m.lon}</a>`, true] : null,
+      validGps(m) ? [T('Miejsce (GPS)'), `${m.lat}, ${m.lon}`] : null,
     ].filter(Boolean);
     const b = openDialog(T('Informacje o zdjęciu'), `<table class="info">${rows.map((r) => `<tr><th>${esc(r[0])}</th><td>${r[2] ? r[1] : esc(r[1])}</td></tr>`).join('')}</table><canvas id="hist" width="512" height="110"></canvas><p class="hint">${esc(T('Histogram jasności'))}</p>`, 'wide');
-    const a = b.querySelector('a[data-u]'); if (a) a.onclick = (e) => { if (!web) { e.preventDefault(); openUrl(a.href); } };
     const t = thumbCanvas(work, 800), d = t.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, t.width, t.height), h = C.histogram(d.data);
     const hc = b.querySelector('#hist'), x = hc.getContext('2d'), mx = Math.max(...h) || 1;
     x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acc') || '#f08a24';
@@ -3008,35 +3007,49 @@
   }
 
   /* ---------- mapa zdjęć ---------- */
+  function validGps(e) { return !!e && Number.isFinite(e.lat) && Number.isFinite(e.lon) && Math.abs(e.lat) <= 90 && Math.abs(e.lon) <= 180; }
   async function gpsOf(it) {
     if (it._gps !== undefined) return it._gps;
-    let g = null; try { const bl = await blobOf(it), head = new Uint8Array(await bl.slice(0, 256 * 1024).arrayBuffer()), e = C.exif(head) || (C.RAW.includes(C.ext(it.name)) ? C.tiffInfo(head) : null); if (e && isFinite(e.lat) && isFinite(e.lon) && (e.lat || e.lon)) g = [e.lat, e.lon]; } catch (e) { /* brak */ }
+    let g = null; try { const bl = await blobOf(it), head = new Uint8Array(await bl.slice(0, 256 * 1024).arrayBuffer()), e = C.exif(head) || (C.RAW.includes(C.ext(it.name)) ? C.tiffInfo(head) : null); if (validGps(e)) g = [e.lat, e.lon]; } catch (e) { /* brak */ }
     it._gps = g; return g;
   }
   async function mapDlg() {
     const base = allList || list;
-    const b = openDialog(T('Mapa zdjęć'), `<div id="pmap"></div><p class="hint" id="mph">${esc(T('Szukam lokalizacji w zdjęciach…'))}</p><p class="hint small">${esc(T('Mapa: © autorzy OpenStreetMap. Podkład mapy pobierany jest z internetu; zdjęcia nie są nigdzie wysyłane.'))}</p>`, 'wide map');
-    let closed = false; dlgClose = () => { closed = true; };
+    const b = openDialog(T('Mapa zdjęć'), `<div id="pmap"></div><p class="hint" id="mph">${esc(T('Szukam lokalizacji w zdjęciach…'))}</p><p class="hint small">${esc(T('Mapa lokalna bez podkładu ulic. Współrzędne i miniatury nie są wysyłane przez tę funkcję.'))}</p>`, 'wide map');
+    let closed = false, m = null; dlgClose = () => { closed = true; if (m) m.remove(); };
     try {
       await loadScript('lib/leaflet/leaflet.js');
       if (!document.getElementById('leafcss')) { const l = document.createElement('link'); l.id = 'leafcss'; l.rel = 'stylesheet'; l.href = 'lib/leaflet/leaflet.css'; document.head.appendChild(l); }
-    } catch (e) { $('#mph').textContent = T('Nie udało się uruchomić tej funkcji na tym urządzeniu.'); return; }
-    const L = window.L, m = L.map('pmap', { zoomControl: true, attributionControl: true }).setView([52, 19], 4); m.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m);
+    } catch (e) { if (!closed && b.isConnected) b.querySelector('#mph').textContent = T('Nie udało się uruchomić tej funkcji na tym urządzeniu.'); return; }
+    if (closed || !b.isConnected) return;
+    const L = window.L;
+    m = L.map(b.querySelector('#pmap'), { zoomControl: true, attributionControl: true, maxZoom: 19 }).setView([52, 19], 4);
+    m.attributionControl.setPrefix('Leaflet');
+    // Local grid only: no tile provider receives the GPS-dependent viewport.
+    const grid = L.gridLayer({ maxZoom: 19 });
+    grid.createTile = (coords) => {
+      const tile = document.createElement('div');
+      tile.style.cssText = 'box-sizing:border-box;border:1px solid rgba(128,128,128,.25);font-size:11px;padding:4px;color:#666';
+      const p = m.unproject([coords.x * 256, coords.y * 256], coords.z);
+      tile.textContent = p.lat.toFixed(3) + '°, ' + p.lng.toFixed(3) + '°';
+      return tile;
+    };
+    grid.addTo(m);
     const bounds = []; let n = 0;
     for (let i = 0; i < base.length && !closed; i++) {
-      const it = base[i], g = await gpsOf(it); if (!g) continue; n++;
+      const it = base[i], g = await gpsOf(it); if (closed || !b.isConnected) return; if (!g) continue; n++;
       let src = ''; try { const im = thumbCanvas(await canvasOf(it), 96); src = im.toDataURL('image/jpeg', 0.7); } catch (e) { /* brak */ }
+      if (closed || !b.isConnected) return;
       const icon = L.divIcon({ className: 'pmk', html: src ? `<img src="${src}" alt="">` : '', iconSize: [44, 44], iconAnchor: [22, 22] });
       L.marker(g, { icon, title: it.name }).addTo(m).on('click', () => { closeDialog(); if (allList && !list.includes(it)) applyList(allList, null); const k = list.indexOf(it); if (k >= 0) show(k); });
-      bounds.push(g); $('#mph').textContent = T('Zdjęcia z lokalizacją: {n} z {m}', { n: num(n), m: num(i + 1) });
+      bounds.push(g); b.querySelector('#mph').textContent = T('Zdjęcia z lokalizacją: {n} z {m}', { n: num(n), m: num(i + 1) });
       if (bounds.length === 1) m.setView(g, 12); else if (n % 10 === 0) m.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
       if (i % 20 === 0) await nextFrame();
     }
     if (closed) return;
-    $('#mph').textContent = n ? T('Zdjęcia z lokalizacją: {n} z {m}', { n: num(n), m: num(base.length) }) : T('Żadne zdjęcie nie ma zapisanej lokalizacji GPS.');
+    b.querySelector('#mph').textContent = n ? T('Zdjęcia z lokalizacją: {n} z {m}', { n: num(n), m: num(base.length) }) : T('Żadne zdjęcie nie ma zapisanej lokalizacji GPS.');
     if (bounds.length > 1) m.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
-    setTimeout(() => m.invalidateSize(), 50);
+    setTimeout(() => { if (!closed && b.isConnected) m.invalidateSize(); }, 50);
   }
 
   /* ---------- osoby na zdjęciach ---------- */

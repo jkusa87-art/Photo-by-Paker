@@ -8,6 +8,21 @@
   const APP_NAMES = {"pl": "Przeglądarka i Edytor Zdjęć by Paker", "en": "Photo Viewer & Editor by Paker", "de": "Bildbetrachter & Editor by Paker", "fr": "Visionneuse et Éditeur Photo by Paker", "es": "Visor y Editor de Fotos by Paker", "it": "Visualizzatore ed Editor Foto by Paker", "pt": "Visualizador e Editor de Fotos by Paker", "nl": "Fotoviewer & Editor by Paker", "cs": "Prohlížeč a Editor Fotek by Paker", "sk": "Prehliadač a Editor Fotiek by Paker", "uk": "Переглядач і Редактор Фото by Paker", "ru": "Просмотрщик и Редактор Фото by Paker", "tr": "Fotoğraf Görüntüleyici ve Düzenleyici by Paker", "zh": "照片查看与编辑 by Paker"};
   const CODES = ["en", "de", "fr", "es", "it", "pt", "nl", "cs", "sk", "uk", "ru", "tr", "zh"];
   const D = {
+"Mapa lokalna bez podkładu ulic. Współrzędne i miniatury nie są wysyłane przez tę funkcję.": [
+"Local map without a street basemap. This feature does not send coordinates or thumbnails.",
+"Lokale Karte ohne Straßenhintergrund. Diese Funktion sendet keine Koordinaten oder Vorschaubilder.",
+"Carte locale sans fond de rues. Cette fonction n’envoie ni coordonnées ni miniatures.",
+"Mapa local sin fondo de calles. Esta función no envía coordenadas ni miniaturas.",
+"Mappa locale senza mappa stradale. Questa funzione non invia coordinate né miniature.",
+"Mapa local sem fundo de ruas. Esta função não envia coordenadas nem miniaturas.",
+"Lokale kaart zonder stratenkaart. Deze functie verstuurt geen coördinaten of miniaturen.",
+"Místní mapa bez uličního podkladu. Tato funkce neodesílá souřadnice ani náhledy.",
+"Lokálna mapa bez uličného podkladu. Táto funkcia neodosiela súradnice ani náhľady.",
+"Локальна карта без вуличної підкладки. Ця функція не надсилає координати чи мініатюри.",
+"Локальная карта без подложки улиц. Эта функция не отправляет координаты или миниатюры.",
+"Sokak altlığı olmayan yerel harita. Bu özellik koordinatları veya küçük resimleri göndermez.",
+"本地地图，不含街道底图。此功能不会发送坐标或缩略图。"
+],
 "Anuluj": [
 "Cancel",
 "Abbrechen",
@@ -7417,21 +7432,6 @@
 "Карта фото…",
 "Fotoğraf haritası…",
 "照片地图…"
-],
-"Mapa: © autorzy OpenStreetMap. Podkład mapy pobierany jest z internetu; zdjęcia nie są nigdzie wysyłane.": [
-"Map: © OpenStreetMap contributors. The base map is downloaded from the internet; photos are not sent anywhere.",
-"Karte: © OpenStreetMap-Mitwirkende. Die Kartengrundlage wird aus dem Internet geladen; Fotos werden nirgendwohin gesendet.",
-"Carte : © contributeurs OpenStreetMap. Le fond de carte est téléchargé depuis Internet ; les photos ne sont envoyées nulle part.",
-"Mapa: © colaboradores de OpenStreetMap. La base del mapa se descarga de internet; las fotos no se envían a ningún sitio.",
-"Mappa: © contributori di OpenStreetMap. La base della mappa viene scaricata da internet; le foto non vengono inviate da nessuna parte.",
-"Mapa: © colaboradores do OpenStreetMap. A base do mapa é transferida da internet; as fotos não são enviadas para lado nenhum.",
-"Kaart: © OpenStreetMap-bijdragers. De ondergrond wordt van internet geladen; foto’s worden nergens heen gestuurd.",
-"Mapa: © přispěvatelé OpenStreetMap. Podklad mapy se stahuje z internetu; fotky se nikam neodesílají.",
-"Mapa: © prispievatelia OpenStreetMap. Podklad mapy sa sťahuje z internetu; fotky sa nikam neodosielajú.",
-"Карта: © учасники OpenStreetMap. Підкладку карти завантажено з інтернету; фото нікуди не надсилаються.",
-"Карта: © участники OpenStreetMap. Подложка карты загружается из интернета; фото никуда не отправляются.",
-"Harita: © OpenStreetMap katkıda bulunanlar. Harita altlığı internetten indirilir; fotoğraflar hiçbir yere gönderilmez.",
-"地图：© OpenStreetMap 贡献者。底图从互联网下载；照片不会发送到任何地方。"
 ],
 "Osoby na zdjęciach": [
 "People in photos",

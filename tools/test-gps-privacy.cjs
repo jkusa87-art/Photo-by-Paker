@@ -1,0 +1,17 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const src = fs.readFileSync('shared/app.js','utf8');
+const start = src.indexOf('  function validGps(');
+const end = src.indexOf('  async function gpsOf(',start);
+assert(start >= 0 && end > start);
+const valid = vm.runInNewContext(src.slice(start,end)+';validGps');
+for (const pair of [[0,0],[90,180],[-90,-180],[52,19]]) assert(valid({lat:pair[0],lon:pair[1]}));
+for (const pair of [[null,null],[91,0],[0,181],[Infinity,0],['52',19]]) assert(!valid({lat:pair[0],lon:pair[1]}));
+const map = src.slice(src.indexOf('  async function mapDlg()'),src.indexOf('  /* ---------- osoby na zdjęciach'));
+assert(map.includes('L.gridLayer('));
+assert(!/https?:|\.tileLayer\(|\bfetch\(|XMLHttpRequest/.test(map));
+assert(!src.includes('openstreetmap.org/?mlat='));
+assert(map.includes('m.remove()'));
+console.log('GPS validation and static map-network regression checks passed');

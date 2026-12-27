@@ -1,0 +1,28 @@
+name: GPS privacy regression
+on:
+  pull_request:
+    paths:
+      - 'shared/app.js'
+      - 'shared/i18n.js'
+      - 'i18n/**'
+      - 'tools/test-gps-privacy.cjs'
+      - 'tools/test-gps-browser.cjs'
+      - 'shared/lib/leaflet/**'
+      - '.github/workflows/gps-privacy.yml'
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --check shared/app.js
+      - run: node tools/test-gps-privacy.cjs
+      - name: Browser integration on synthetic GPS (isolated network, browser sandbox retained)
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v google-chrome
+          sudo unshare --net -- bash -c 'ip link set lo up; exec runuser -u "$1" -- "$2" tools/test-gps-browser.cjs' bash "$(id -un)" "$(command -v node)"
+      - run: python3 tools/gen-i18n.py
+      - run: git diff --exit-code -- shared/i18n.js
