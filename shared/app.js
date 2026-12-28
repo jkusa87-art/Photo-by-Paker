@@ -129,7 +129,6 @@
       <i class="sep"></i>${tb('bShow', 'play', 'Pokaz slajdów')}${tb('bFull', 'full', 'Pełny ekran')}${tb('bInfo', 'info', 'Informacje o zdjęciu')}${tb('bBatch', 'batch', 'Konwersja wsadowa')}${tb('bTools', 'tools', 'Narzędzia')}${tb('bMore', 'more', 'Więcej')}
     </nav>
   </header>
-  <div id="update" hidden></div>
   <main id="stage" tabindex="0" data-strona>
     <canvas id="cv"></canvas><img id="anim" alt="" hidden>
     <div id="empty"></div>
@@ -3208,26 +3207,7 @@
     if (items.length) setList(items, 0);
   });
 
-  /* ====================== nowa wersja (komputer i Android) ====================== */
-  async function checkUpdate() {
-    if (web) return;
-    const last = store.get('updAt', 0); if (Date.now() - last < 12 * 3600e3) { const v = store.get('updV', ''); if (v && C.newer(v, VERSION)) showUpdate(v); return; }
-    try {
-      const r = await fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { cache: 'no-store', credentials: 'omit' });
-      if (!r.ok) return;
-      const j = await r.json(); const v = String(j.tag_name || '').replace(/^v/, '');
-      store.set('updAt', Date.now()); store.set('updV', v);
-      if (v && C.newer(v, VERSION)) showUpdate(v);
-    } catch (e) { /* bez internetu */ }
-  }
-  function showUpdate(v) {
-    const u = $('#update'); u.hidden = false;
-    const file = android ? 'Photo-Android.apk' : (D && D.platform && D.platform() === 'linux') ? 'Photo-Linux.AppImage' : (D && D.platform && D.platform() === 'darwin') ? 'Photo-macOS-AppleSilicon.dmg' : 'Photo-Windows.exe';
-    u.innerHTML = `<span>${T('Dostępna nowa wersja {v}.', { v: esc(v) })}</span><button type="button" class="btn" id="upd">${T('Pobierz')}</button><button type="button" class="ic" id="updx" title="${esc(T('Zamknij'))}">${ICO.x}</button>`;
-    $('#upd').onclick = () => openUrl('https://github.com/' + REPO + '/releases/latest/download/' + file);
-    $('#updx').onclick = () => { u.hidden = true; draw(); };
-    draw();
-  }
+  /* O nową wersję pyta wspólne okno „Aktualizuj / Pomiń” z paker-ads.js. */
 
   /* ====================== pierwsze uruchomienie na Androidzie ====================== */
   function splash() {
@@ -3254,7 +3234,6 @@
   if (D && D.onOpen) D.onOpen((p) => { if (p) openPath(p); });
   if (D && D.initial) { const p = D.initial(); if (p) openPath(p); }
   if (android && A.incoming) { try { const a = JSON.parse(A.incoming() || '[]'); if (a.length) setList(a.map(fromAnd), 0); } catch (e) { /* brak */ } }
-  setTimeout(checkUpdate, 4000);
   if (android && !store.get('welcomed', false)) splash();
   window.PhotoApp.test = { get work() { return work; }, get list() { return list; }, get idx() { return idx; }, get dirty() { return dirty; }, setList, rotate, flip, cropTo, effect, encode, resample, get faceCache() { return faceCache; } };
 })();
