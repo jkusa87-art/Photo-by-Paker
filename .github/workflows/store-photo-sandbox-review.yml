@@ -1,0 +1,58 @@
+{
+  "name": "Photo Store — actual sandbox and file-operation review (no publication)",
+  "on": {
+    "push": {
+      "branches": [
+        "store-candidate-electron45-20261227"
+      ],
+      "paths": [
+        ".github/workflows/store-photo-sandbox-review.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "review": {
+      "runs-on": "windows-latest",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@v4",
+          "with": {
+            "ref": "57e5d9ae96cdeef5e839dfe82e0891391644cb8d",
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": 22
+          }
+        },
+        {
+          "name": "Test the identified sandbox and app protocol fixes in an isolated copy",
+          "shell": "pwsh",
+          "working-directory": "desktop",
+          "run": "$ErrorActionPreference='Stop'\n@'\nconst fs=require('node:fs');let s=fs.readFileSync('main.js','utf8');\nif((s.match(/sandbox: false/g)||[]).length!==1)throw Error('Unexpected base sandbox setting');\ns=s.replace('sandbox: false','sandbox: true');\nconst old=\"const u = new URL(req.url); const f = path.normalize(path.join(root, decodeURIComponent(u.pathname)));\\n      if (!f.startsWith(root)) return new Response('', { status: 403 });\";\nconst normalized=s.replace(/\\r\\n/g,'\\n');\nif(!normalized.includes(old))throw Error('Unknown protocol handler');\ns=normalized.replace(old,\"let f; try { const u = new URL(req.url); if (u.protocol !== 'app:' || u.hostname !== 'photo' || u.username || u.password || u.port) return new Response('', { status: 403 }); const rel = decodeURIComponent(u.pathname).replace(/^[/]+/, ''); f = path.resolve(root, rel); const boundary = path.relative(root, f); if (!boundary || boundary === '..' || boundary.startsWith('..' + path.sep) || path.isAbsolute(boundary)) return new Response('', { status: 403 }); } catch { return new Response('', { status: 400 }); }\");\nfs.writeFileSync('main.js',s);\n'@ | Set-Content -Encoding utf8 -LiteralPath 'store-sandbox-patch.cjs'\nnode store-sandbox-patch.cjs\nif($LASTEXITCODE -ne 0){throw 'Source patch failed'}\nnode --check main.js\nif($LASTEXITCODE -ne 0){throw 'Syntax check failed'}\nnpm install --no-audit --no-fund\nif($LASTEXITCODE -ne 0){throw 'Install failed'}\nnode sync.js\nif($LASTEXITCODE -ne 0){throw 'Sync failed'}\n"
+        },
+        {
+          "name": "Actual source runtime with audited fixtures and sandbox enabled",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\n$pw=Join-Path $env:RUNNER_TEMP 'photo-fixture'\nNew-Item -ItemType Directory -Force $pw | Out-Null\nPush-Location $pw\ntry {\n npm init -y | Out-Null\n npm install --ignore-scripts --save-exact --no-audit --no-fund playwright-core@1.58.2\n if($LASTEXITCODE -ne 0){throw 'Fixture setup failed'}\n npm audit --json | Set-Content -Encoding utf8 (Join-Path $env:GITHUB_WORKSPACE 'photo-fixture-audit.json')\n if($LASTEXITCODE -ne 0){throw 'Fixture audit failed'}\n}finally{Pop-Location}\n$env:NODE_PATH=Join-Path $pw 'node_modules'\n@'\n'use strict';\nconst assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),os=require('node:os'),{_electron}=require('playwright-core');\nconst D=path.join(__dirname,'desktop'),T=fs.mkdtempSync(path.join(os.tmpdir(),'photo-review-'));let e;\n(async()=>{const p1=path.join(T,'fixture.png'),p2=path.join(T,'copy.png'),p3=path.join(T,'renamed.png'),bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');fs.writeFileSync(p1,bytes);\ne=await _electron.launch({executablePath:require(path.join(D,'node_modules/electron')),args:['--user-data-dir='+path.join(T,'profile'),D]});\nconst p=await e.firstWindow();await p.waitForFunction(()=>window.paker?.version()&&document.querySelector('#app')?.children.length);\nassert.equal(await p.evaluate(()=>window.paker.version()),'2.0.17');\nassert.equal(await e.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences().sandbox),true);\nassert.equal(await p.evaluate(()=>typeof require),'undefined');\nassert.ok(await p.evaluate(()=>window.pakerFolder('state')));\nassert.equal(await p.evaluate(async f=>{let b=await window.paker.read(f);return b.byteLength},p1),bytes.length);\nassert.equal(await p.evaluate(async ([f,data])=>window.paker.write(f,new Uint8Array(data)),[p2,[...bytes]]),true);\nassert.deepEqual(fs.readFileSync(p2),bytes);\nassert.equal(await p.evaluate(async f=>window.paker.rename(f,'renamed.png'),p2),p3);\nassert.deepEqual(fs.readFileSync(p3),bytes);\nassert.ok(await p.evaluate(async f=>(await window.paker.listFolder(f)).some(x=>x.name==='renamed.png'),T));\nconst q=e.waitForEvent('window');await e.evaluate(({BrowserWindow},preload)=>{globalThis.__extra=new BrowserWindow({show:false,webPreferences:{preload,contextIsolation:true,nodeIntegration:false,sandbox:true}});globalThis.__extra.loadURL('data:text/html,<html><body>fixture</body></html>');},path.join(D,'preload.js'));\nconst rogue=await q;await rogue.waitForFunction(()=>window.paker!==undefined);\nassert.equal(await rogue.evaluate(()=>window.paker.version()),null);\nassert.equal(await rogue.evaluate(async f=>{try{await window.paker.read(f);return false}catch{return true}},p1),true);\nawait e.evaluate(()=>globalThis.__extra.destroy());\nconsole.log('PASS sandbox, actual app startup, local read/write/rename/list and unauthorized window denied with synthetic fixtures');\n})().catch(err=>{console.error(err);process.exitCode=1;}).finally(async()=>{if(e){await e.evaluate(({BrowserWindow})=>{for(const w of BrowserWindow.getAllWindows())w.destroy()}).catch(()=>{});await e.close().catch(()=>{})}fs.rmSync(T,{recursive:true,force:true})});\n'@ | Set-Content -Encoding utf8 'photo-store-real-review.cjs'\nnode photo-store-real-review.cjs 2>&1 | Tee-Object -FilePath 'photo-store-real-review.txt'\nif($LASTEXITCODE -ne 0){throw 'Actual renderer review failed'}\n"
+        },
+        {
+          "uses": "actions/upload-artifact@v4",
+          "if": "always()",
+          "with": {
+            "name": "photo-sandbox-file-review",
+            "path": "photo-fixture-audit.json\nphoto-store-real-review.txt\nphoto-store-real-review.cjs\ndesktop/main.js",
+            "if-no-files-found": "warn",
+            "retention-days": 7
+          }
+        }
+      ]
+    }
+  }
+}
