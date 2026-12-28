@@ -2,6 +2,7 @@
    Okno pokazuje wspólny interfejs (app/). Proces główny: dostęp do plików i folderów, okna otwierania/zapisu,
    Kosz, zmiana nazwy, tapeta, otwieranie plików z Eksploratora („Otwórz za pomocą”). */
 const { app, BrowserWindow, ipcMain, Menu, shell, dialog, session, desktopCapturer, screen, protocol, net } = require('electron');
+require('./menu-pol.js'); // Wklej pod prawym przyciskiem
 const { pathToFileURL } = require('url');
 /* Interfejs z własnego adresu app://photo/ – działa wtedy fetch, moduły i WebAssembly (usuwanie tła). */
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
