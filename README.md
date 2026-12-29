@@ -7,7 +7,7 @@
   <a href="https://github.com/jkusa87-art/Photo-by-Paker/releases/latest"><img src="https://img.shields.io/github/v/release/jkusa87-art/Photo-by-Paker?label=pobierz&style=for-the-badge&color=f08a24" alt="Najnowsza wersja"></a>
   <a href="https://github.com/jkusa87-art/Photo-by-Paker/releases"><img src="https://img.shields.io/github/downloads/jkusa87-art/Photo-by-Paker/total?label=pobrania&style=for-the-badge" alt="Liczba pobrań"></a>
   <a href="LICENSE.txt"><img src="https://img.shields.io/badge/licencja-GPL%20v3-green?style=for-the-badge" alt="GPL v3"></a>
-  <img src="https://img.shields.io/badge/działa%20na-Windows%20%7C%20Android%20%7C%20Linux%20%7C%20macOS-blue?style=for-the-badge" alt="Windows | Android | Linux | macOS">
+  <img src="https://img.shields.io/badge/działa%20na-Windows%20%7C%20Android%20%7C%20Linux-blue?style=for-the-badge" alt="Windows | Android | Linux">
   <a href="https://pakersoft.com/pomoc/?app=photo&lang=pl"><img src="https://img.shields.io/badge/instrukcja-jak%20to%20działa-7c3aed?style=for-the-badge" alt="Instrukcja: jak to działa"></a>
   <a href="https://pakersoft.com/?app=photo"><img src="https://img.shields.io/badge/strona-pakersoft.com-c2410c?style=for-the-badge" alt="pakersoft.com"></a>
 </p>
@@ -16,7 +16,7 @@
 
 **Obejrzy i poprawi każde zdjęcie.**
 
-Otwórz zdjęcie albo cały folder i przeglądaj strzałkami, kółkiem myszy powiększaj. Obracaj, kadruj (także w proporcjach 1:1, 4:3, 16:9), zmieniaj rozmiar, poprawiaj jasność, kontrast i kolory, dodawaj efekty, tekst i ramki, zamazuj fragmenty. Zapis do JPG, PNG, WEBP, BMP i ICO, konwersja wielu zdjęć naraz, pokaz slajdów, dane EXIF z aparatu i miejscem GPS. Skróty klawiszowe jak w IrfanView. Działa na Windows, Androidzie, Linuxie, macOS i w przeglądarce. Otwiera też zdjęcia z iPhone'a (HEIC → JPG), pozwala rysować i opisywać, zmniejszać do zadanego rozmiaru i usuwać lokalizację GPS. Narzędzia: usuwanie tła, zdjęcia → PDF, kolaż, GIF, znak wodny, gumka do obiektów, prostowanie i perspektywa, zdjęcia do dowodu, zmiana daty, duplikaty i zrzut ekranu. Otwiera RAW z aparatu i PDF, ma filtry, krzywe i balans bieli, porównanie przed/po, pipetę i memy. AI na urządzeniu: tekst ze zdjęcia (OCR), powiększanie ×2/×4 i zamazywanie twarzy. Porządkuje zdjęcia: oceny, etykiety, nazwy i foldery wg daty, opisy i prawa autorskie, stykówki. Tworzy filmy ze zdjęć, wymienia niebo, wygładza skórę, dodaje naklejki i ramki. Koloruje stare czarno-białe zdjęcia (AI na urządzeniu). Robi kalendarze, kartki z życzeniami, panoramy i zdjęcia HDR. Skanuje dokumenty, wyciąga klatki z filmów, pokazuje zdjęcia na mapie i grupuje je według osób.
+Otwórz zdjęcie albo cały folder i przeglądaj strzałkami, kółkiem myszy powiększaj. Obracaj, kadruj (także w proporcjach 1:1, 4:3, 16:9), zmieniaj rozmiar, poprawiaj jasność, kontrast i kolory, dodawaj efekty, tekst i ramki, zamazuj fragmenty. Zapis do JPG, PNG, WEBP, BMP i ICO, konwersja wielu zdjęć naraz, pokaz slajdów, dane EXIF z aparatu i miejscem GPS. Skróty klawiszowe jak w IrfanView. Działa na Windows, Androidzie, Linuxie i w przeglądarce. Otwiera też zdjęcia z iPhone'a (HEIC → JPG), pozwala rysować i opisywać, zmniejszać do zadanego rozmiaru i usuwać lokalizację GPS. Narzędzia: usuwanie tła, zdjęcia → PDF, kolaż, GIF, znak wodny, gumka do obiektów, prostowanie i perspektywa, zdjęcia do dowodu, zmiana daty, duplikaty i zrzut ekranu. Otwiera RAW z aparatu i PDF, ma filtry, krzywe i balans bieli, porównanie przed/po, pipetę i memy. AI na urządzeniu: tekst ze zdjęcia (OCR), powiększanie ×2/×4 i zamazywanie twarzy. Porządkuje zdjęcia: oceny, etykiety, nazwy i foldery wg daty, opisy i prawa autorskie, stykówki. Tworzy filmy ze zdjęć, wymienia niebo, wygładza skórę, dodaje naklejki i ramki. Koloruje stare czarno-białe zdjęcia (AI na urządzeniu). Robi kalendarze, kartki z życzeniami, panoramy i zdjęcia HDR. Skanuje dokumenty, wyciąga klatki z filmów, pokazuje zdjęcia na mapie i grupuje je według osób.
 
 ## 📥 Pobierz
 
@@ -27,8 +27,6 @@ Zawsze najnowsza wersja. Za darmo i bez konta.
 | **Windows 10 i 11** | [`Photo-Windows.exe`](https://github.com/jkusa87-art/Photo-by-Paker/releases/latest/download/Photo-Windows.exe) |
 | **Android** | [`Photo-Android.apk`](https://github.com/jkusa87-art/Photo-by-Paker/releases/latest/download/Photo-Android.apk) |
 | **Linux** | [`Photo-Linux.AppImage`](https://github.com/jkusa87-art/Photo-by-Paker/releases/latest/download/Photo-Linux.AppImage) |
-| **macOS** | [`Photo-macOS-AppleSilicon.dmg`](https://github.com/jkusa87-art/Photo-by-Paker/releases/latest/download/Photo-macOS-AppleSilicon.dmg) |
-| **macOS** | [`Photo-macOS-Intel.dmg`](https://github.com/jkusa87-art/Photo-by-Paker/releases/latest/download/Photo-macOS-Intel.dmg) |
 
 Windows może pokazać ostrzeżenie SmartScreen, bo pliki nie mają płatnego podpisu cyfrowego. Sumy kontrolne są w pliku `SHA256SUMS.txt` przy wydaniu.
 
@@ -77,7 +75,7 @@ Coś nie działa albo czegoś brakuje? **[Napisz albo nagraj wiadomość głosow
 
 ---
 
-**Obejrzy i poprawi każde zdjęcie** — darmowy zamiennik **IrfanView** z rodziny programów Paker dla **Windows, Androida, Linuxa, macOS i przeglądarki**. Bez konta i bez opłat, zdjęcia zostają na Twoim urządzeniu. [English](README.en.md)
+**Obejrzy i poprawi każde zdjęcie** — darmowy zamiennik **IrfanView** z rodziny programów Paker dla **Windows, Androida, Linuxa i przeglądarki**. Bez konta i bez opłat, zdjęcia zostają na Twoim urządzeniu. [English](README.en.md)
 
 ## Co potrafi
 
@@ -112,7 +110,6 @@ Najnowsza wersja: **[Releases](https://github.com/jkusa87-art/Photo-by-Paker/rel
 | Windows 10/11 (64-bit) | `Photo-Windows.exe` |
 | Android 7+ | `Photo-Android.apk` |
 | Linux | `Photo-Linux.AppImage` |
-| macOS (Apple Silicon / Intel) | `Photo-macOS-AppleSilicon.dmg` / `Photo-macOS-Intel.dmg` |
 
 Program jest też w **Menedżerze Paker** i na stronie [jkusa87-art.github.io](https://jkusa87-art.github.io/).
 

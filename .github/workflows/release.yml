@@ -124,42 +124,12 @@ jobs:
         with: { name: windows-installer, path: Photo-Windows.exe }
       - uses: actions/upload-artifact@v4
         with: { name: windows-setup, path: Photo-Setup-*.exe }
-  desktop-mac:
-    runs-on: macos-latest
-    steps:
-      - name: Znacznik wydania
-        shell: bash
-        run: |
-          T="${{ inputs.tag || github.ref_name }}"; T="${T#wydaj-}"; T="${T#test-}"
-          T="v${T#v}"
-          [[ "$T" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid release version"; exit 1; }
-          echo "TAG=$T" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Wersja z tagu wydania
-        shell: bash
-        working-directory: desktop
-        run: |
-          V="${TAG#v}"
-          case "$V" in [0-9]*) npm version "$V" --no-git-tag-version --allow-same-version ;; esac
-      - name: Build DMG (Apple Silicon i Intel)
-        working-directory: desktop
-        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
-        run: |
-          npm install
-          npm run dist:mac -- --publish never
-          mv dist/Photo-macOS-arm64.dmg ../Photo-macOS-AppleSilicon.dmg
-          mv dist/Photo-macOS-x64.dmg ../Photo-macOS-Intel.dmg
-      - uses: actions/upload-artifact@v4
-        with: { name: mac, path: 'Photo-macOS-*.dmg' }
   publish:
     # Wydanie powstaje dopiero, gdy wszystkie platformy są zbudowane i sprawdzone (STANDARD.md, punkt 11)
-    needs: [android, desktop-linux, desktop-windows, desktop-mac]
+    needs: [android, desktop-linux, desktop-windows]
     if: >-
       always() && (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'wydaj-')) &&
-      needs.android.result == 'success' && needs.desktop-linux.result == 'success' && needs.desktop-windows.result == 'success' &&
-      needs.desktop-mac.result == 'success'
+      needs.android.result == 'success' && needs.desktop-linux.result == 'success' && needs.desktop-windows.result == 'success'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -199,7 +169,7 @@ jobs:
         shell: bash
         working-directory: out
         run: |
-          for f in Photo-Windows.exe Photo-Android.apk Photo-Linux.AppImage Photo-macOS-AppleSilicon.dmg Photo-macOS-Intel.dmg; do
+          for f in Photo-Windows.exe Photo-Android.apk Photo-Linux.AppImage; do
             test -s "$f" || { echo "::error::Brak pliku $f"; exit 1; }
           done
           sha256sum Photo-* > SHA256SUMS.txt
