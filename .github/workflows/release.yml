@@ -55,6 +55,27 @@ jobs:
           rm -f "$RUNNER_TEMP/paker.keystore"
       - name: Rename
         run: cp android/app/build/outputs/apk/release/app-release.apk Photo-Android.apk
+      - name: Verify APK identity and signing continuity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          V="${TAG#v}"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          previous=$(gh release view --json tagName --jq .tagName)
+          mkdir -p previous
+          gh release download "$previous" --pattern Photo-Android.apk --dir previous
+          cert() { "$BT/apksigner" verify --print-certs "$1" | grep 'certificate SHA-256 digest:' | sort; }
+          old=$(cert previous/Photo-Android.apk)
+          new=$(cert Photo-Android.apk)
+          [[ -n "$old" && "$old" == "$new" ]]
+          badging=$("$BT/aapt2" dump badging Photo-Android.apk)
+          [[ "$badging" == *"name='io.github.jkusa87art.photo'"* && "$badging" == *"versionName='$V'"* ]]
+          old_code=$("$BT/aapt2" dump badging previous/Photo-Android.apk | sed -n "s/^package:.*versionCode='\\([0-9]*\\)'.*/\\1/p")
+          new_code=$(printf '%s\n' "$badging" | sed -n "s/^package:.*versionCode='\\([0-9]*\\)'.*/\\1/p")
+          [[ "$old_code" =~ ^[0-9]+$ && "$new_code" =~ ^[0-9]+$ && "$new_code" -gt "$old_code" ]]
+          echo 'Android signing certificate and increasing versionCode match.'
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: Photo-Android.apk }
   desktop-linux:
