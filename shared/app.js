@@ -3229,10 +3229,53 @@
   window.addEventListener('beforeunload', (e) => { if (dirty && web) { e.preventDefault(); e.returnValue = ''; } });
   if (D && D.onClose) D.onClose(async () => { const ok = await confirmLeave(); if (ok) { dirty = false; D.closeNow(); } });
 
+  /* ====================== aktualizacja otwartego programu (desktop/wznowienie.js) ====================== */
+  /* Zapamiętuje listę zdjęć i bieżący obraz razem ze zmianami. false = teraz nie można zamknąć programu. */
+  async function keepWork() {
+    if (!$('#busy').hidden || drag) return false;
+    if (!$('#dlg').hidden && $('#dlg').querySelector('input, select, textarea, progress, canvas')) return false; // niedokończona czynność w okienku
+    const it = cur(); if (!it || !work) return D.keepWork({ list: [] }, null);
+    const all = allList || list, own = !it.path && !it.pdfOf, withImg = dirty || own;
+    const rows = all.map((x) => (x.path ? { path: x.path } : x.pdfOf && x.pdfOf.path ? { pdf: x.pdfOf.path, page: x.page, name: x.name } : x === it ? { own: true } : null));
+    if (rows.includes(null)) return false;
+    let png = null;
+    if (withImg) { const b = await new Promise((r) => work.toBlob(r, 'image/png')); if (!b) return false; png = new Uint8Array(await b.arrayBuffer()); }
+    const was = work;
+    return (await D.keepWork({ list: rows, i: all.indexOf(it), name: it.name, img: withImg, dirty, dpi: work.dpi || 0, zoom, panX, panY }, png)) && was === work;
+  }
+  async function resumeWork(k) {
+    if (!k.list.length) return D.keptDone();
+    const blob = k.img ? new Blob([await D.keptImage()], { type: 'image/png' }) : null, found = await D.infos(k.list.map((r) => r.path || r.pdf || '')), pdfs = {}, items = [];
+    let at = -1;
+    k.list.forEach((r, i) => {
+      const f = found[i]; let x = null;
+      if (r.path) x = f && fromDesk(f);
+      else if (r.pdf) x = f && { name: r.name, pdfOf: pdfs[r.pdf] || (pdfs[r.pdf] = fromDesk(f)), page: r.page };
+      if (!x && i === k.i && blob) x = { name: k.name, blob, size: blob.size }; // pliku już nie ma, ale obraz ocalał
+      if (x) { if (i === k.i) at = items.length; items.push(x); }
+    });
+    if (!items.length) return D.keptDone();
+    const img = blob && at >= 0 ? await createImageBitmap(blob) : null;
+    await setList(items, Math.max(0, at));
+    if (img) {
+      const base = items[at].blob ? null : work;
+      work = toCanvas(img); if (k.dpi) work.dpi = k.dpi;
+      dirty = !!k.dirty; hist = dirty && base ? [base] : []; clean = dirty ? base : work;
+    }
+    if (at >= 0 && work) { zoom = k.zoom || 0; panX = k.panX || 0; panY = k.panY || 0; }
+    draw(); renderStatus(); updateButtons();
+    return D.keptDone();
+  }
+  window.PhotoApp.keepWork = keepWork;
+
   /* ====================== start ====================== */
   renderEmpty(); renderStatus(); updateButtons(); renderStrip();
   if (D && D.onOpen) D.onOpen((p) => { if (p) openPath(p); });
-  if (D && D.initial) { const p = D.initial(); if (p) openPath(p); }
+  if (D && D.initial) {
+    const p = D.initial(), k = D.kept ? D.kept() : null;
+    if (k) resumeWork(k).catch(() => { toast(T('Nie udało się otworzyć „{n}”.', { n: k.name || '' })); }).then(() => { if (p) openPath(p); });
+    else if (p) openPath(p);
+  }
   if (android && A.incoming) { try { const a = JSON.parse(A.incoming() || '[]'); if (a.length) setList(a.map(fromAnd), 0); } catch (e) { /* brak */ } }
   if (android && !store.get('welcomed', false)) splash();
   window.PhotoApp.test = { get work() { return work; }, get list() { return list; }, get idx() { return idx; }, get dirty() { return dirty; }, setList, rotate, flip, cropTo, effect, encode, resample, get faceCache() { return faceCache; } };

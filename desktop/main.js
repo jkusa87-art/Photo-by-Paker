@@ -30,6 +30,21 @@ function argFile(argv) {
   return null;
 }
 
+/* Po aktualizacji: te same zdjęcia i niezapisane zmiany (shared/app.js, keepWork i resumeWork). Kopia znika dopiero, gdy okno ją odtworzy. */
+const workDir = () => path.join(app.getPath('userData'), 'wznow');
+function keptWork() {
+  try { const w = JSON.parse(fs.readFileSync(path.join(workDir(), 'praca.json'), 'utf8')); return w.dirty || Date.now() - w.at < 86400000 ? w : null; } catch { return null; }
+}
+function dropWork() { fs.rmSync(workDir(), { recursive: true, force: true }); }
+async function saveWork() {
+  if (!win || win.isDestroyed()) return true;
+  if (!(await win.webContents.executeJavaScript('window.PhotoApp && window.PhotoApp.keepWork ? window.PhotoApp.keepWork() : false'))) return false;
+  win.webContents.session.flushStorageData();
+  await win.webContents.session.cookies.flushStore();
+  await new Promise((r) => setTimeout(r, 1000)); // Chromium zapisuje localStorage na dysk w osobnym procesie
+  return true;
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 480, minHeight: 420, backgroundColor: '#0d1526',
@@ -81,11 +96,21 @@ else {
   app.on('open-file', (e, p) => { e.preventDefault(); if (win) win.webContents.send('open', p); else pendingOpen = p; });
 
   ipcMain.on('sync', (e, k) => {
-    e.returnValue = k === 'version' ? app.getVersion() : k === 'platform' ? process.platform : k === 'sep' ? path.sep : k === 'initial' ? (() => { const p = pendingOpen; pendingOpen = null; return p; })() : null;
+    e.returnValue = k === 'version' ? app.getVersion() : k === 'platform' ? process.platform : k === 'sep' ? path.sep : k === 'initial' ? (() => { const p = pendingOpen; pendingOpen = null; return p; })() : k === 'kept' ? keptWork() : null;
   });
   ipcMain.on('setLang', (e, l) => { curLang = String(l); if (win) win.setTitle(appTitle(curLang)); });
   ipcMain.on('openUrl', (e, u) => { if (OK_URL.test(String(u))) shell.openExternal(String(u)); });
   ipcMain.on('closeNow', () => { closing = true; if (win) win.close(); });
+  ipcMain.handle('keepWork', async (e, meta, img) => {
+    if (!win || e.sender !== win.webContents) return false;
+    const next = workDir() + '.nowe'; fs.rmSync(next, { recursive: true, force: true }); fs.mkdirSync(next, { recursive: true });
+    if (img) await fs.promises.writeFile(path.join(next, 'obraz.png'), Buffer.from(img));
+    await fs.promises.writeFile(path.join(next, 'praca.json'), JSON.stringify({ ...meta, at: Date.now() }));
+    dropWork(); fs.renameSync(next, workDir()); return true;
+  });
+  ipcMain.handle('keptImage', () => fs.promises.readFile(path.join(workDir(), 'obraz.png')));
+  ipcMain.handle('keptDone', () => dropWork());
+  ipcMain.handle('infos', (e, l) => l.map((p) => info(String(p))));
   ipcMain.handle('openFiles', async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: FILTERS() });
     return r.canceled ? null : r.filePaths.map(info).filter(Boolean);
@@ -171,6 +196,7 @@ else {
     });
     session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'clipboard-sanitized-write' || permission === 'clipboard-read' || permission === 'fullscreen'));
     createWindow();
+    require('./wznowienie.js')(app, saveWork);
   });
   app.on('window-all-closed', () => app.quit());
 }

@@ -104,6 +104,8 @@ jobs:
         run: |
           npm install
           npm run dist -- --publish never
+      - name: Aktualizacja otwartego programu (zapis pracy i powrót)
+        run: xvfb-run -a node tests/wznowienie.cjs
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: desktop/dist/Photo-Linux.AppImage }
   desktop-windows:
@@ -141,6 +143,18 @@ jobs:
           Pop-Location
           Copy-Item "desktop\installer\Photo-Setup-$v.exe" Photo-Windows.exe
           Copy-Item "desktop\installer\Photo-Setup-$v.exe" "Photo-Setup-$v.exe"
+      - name: Aktualizacja przy otwartym programie (Windows)
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path Photo-Windows.exe).Path; $name = 'Photo by Paker'
+          $p = Start-Process $setup -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "instalacja: $($p.ExitCode)" }
+          $exe = Join-Path $env:ProgramFiles "$name\$name.exe"; $ready = Join-Path $env:ProgramData "Paker\aktualizacja\$name.gotowy"
+          $a = Start-Process $exe -PassThru
+          for ($i = 0; $i -lt 60 -and !(Test-Path $ready); $i++) { Start-Sleep -Milliseconds 500 }
+          if (!(Test-Path $ready)) { throw 'program nie zgłosił gotowości' }; Start-Sleep 4
+          $p = Start-Process $setup -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "aktualizacja: $($p.ExitCode)" }
+          if (!$a.HasExited) { throw 'program nadal działa' }; if (Test-Path $ready) { throw 'program zabity zamiast zamknięty' }
+          Write-Host 'PASS: program sam się zamknął przed aktualizacją'
       - uses: actions/upload-artifact@v4
         with: { name: windows-installer, path: Photo-Windows.exe }
       - uses: actions/upload-artifact@v4

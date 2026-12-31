@@ -32,6 +32,7 @@ VIAddVersionKey "CompanyName" "Paker"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
+!include "wznowienie.nsh"
 
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
@@ -125,6 +126,7 @@ FunctionEnd
 Section "Program" SecMain
   SectionIn RO
   SetShellVarContext all
+  !insertmacro PakerZapiszPrace "Photo by Paker"
   nsExec::Exec 'taskkill /im "${EXE}" /f'
   Sleep 400
   ${GetFileName} "$INSTDIR" $0
