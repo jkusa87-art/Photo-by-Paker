@@ -155,6 +155,7 @@ jobs:
           $p = Start-Process $setup -ArgumentList '/S' -Wait -PassThru; if ($p.ExitCode -ne 0) { throw "aktualizacja: $($p.ExitCode)" }
           if (!$a.HasExited) { throw 'program nadal działa' }; if (Test-Path $ready) { throw 'program zabity zamiast zamknięty' }
           Write-Host 'PASS: program sam się zamknął przed aktualizacją'
+          ./tests/wznowienie.ps1 -Setup $setup -Exe $exe
       - uses: actions/upload-artifact@v4
         with: { name: windows-installer, path: Photo-Windows.exe }
       - uses: actions/upload-artifact@v4
@@ -216,6 +217,10 @@ jobs:
           target_commitish: ${{ github.sha }}
           draft: true
           files: out/*
+          body: |
+            Ręcznie uruchomiony instalator nie zamyka już na siłę programu, który jest zajęty dłużej niż kilkanaście sekund. Zamiast tego prosi o zapisanie pracy i niczego nie zmienia.
+
+            An installer started by hand no longer force-closes the program when it stays busy for longer. It asks you to save your work and changes nothing.
       - name: Publikacja kompletnego wydania
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest
