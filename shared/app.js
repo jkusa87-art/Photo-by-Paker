@@ -500,9 +500,9 @@
       ctx.fillStyle = 'rgba(0,0,0,.45)';
       ctx.beginPath(); ctx.rect(v.x, v.y, v.w, v.h); ctx.rect(x, y, w, h); ctx.fill('evenodd');
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.setLineDash([6, 4]); ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-      ctx.strokeStyle = '#f08a24'; ctx.lineDashOffset = 5; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); ctx.setLineDash([]);
+      ctx.strokeStyle = '#f97316'; ctx.lineDashOffset = 5; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); ctx.setLineDash([]);
       if (cropMode) {
-        ctx.fillStyle = '#f08a24';
+        ctx.fillStyle = '#f97316';
         for (const [hx, hy] of handles(x, y, w, h)) ctx.fillRect(hx - 5, hy - 5, 10, 10);
         ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.beginPath();
         for (let k = 1; k < 3; k++) { ctx.moveTo(x + (w * k) / 3, y); ctx.lineTo(x + (w * k) / 3, y + h); ctx.moveTo(x, y + (h * k) / 3); ctx.lineTo(x + w, y + (h * k) / 3); }
@@ -836,7 +836,7 @@
     x.save(); x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = x.fillStyle = sh.c; x.lineWidth = sh.w;
     if (sh.t === 'heal') { x.globalAlpha = 0.4; x.strokeStyle = '#30a46c'; x.lineWidth = sh.w * 1.5; x.lineCap = 'round'; x.beginPath(); x.moveTo(sh.pts[0].x, sh.pts[0].y); for (const p of sh.pts) x.lineTo(p.x, p.y); x.stroke(); }
     else if (sh.t === 'erase') { x.globalAlpha = 0.45; x.strokeStyle = '#ff2d55'; x.lineWidth = sh.w * 3; x.beginPath(); x.moveTo(sh.pts[0].x, sh.pts[0].y); for (const p of sh.pts) x.lineTo(p.x, p.y); x.stroke(); }
-    else if (sh.t === 'level') { x.setLineDash([sh.w * 3, sh.w * 2]); x.strokeStyle = '#f08a24'; x.lineWidth = Math.max(1, sh.w / 2); x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); }
+    else if (sh.t === 'level') { x.setLineDash([sh.w * 3, sh.w * 2]); x.strokeStyle = '#f97316'; x.lineWidth = Math.max(1, sh.w / 2); x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); }
     else if (sh.t === 'pen' || sh.t === 'marker') {
       if (sh.t === 'marker') { x.globalAlpha = 0.38; x.lineWidth = sh.w * 4; x.lineCap = 'square'; x.globalCompositeOperation = 'multiply'; }
       x.beginPath(); x.moveTo(sh.pts[0].x, sh.pts[0].y); for (const p of sh.pts) x.lineTo(p.x, p.y); x.stroke();
@@ -1251,7 +1251,7 @@
     const a = b.querySelector('a[data-u]'); if (a) a.onclick = (e) => { if (!web) { e.preventDefault(); openUrl(a.href); } };
     const t = thumbCanvas(work, 800), d = t.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, t.width, t.height), h = C.histogram(d.data);
     const hc = b.querySelector('#hist'), x = hc.getContext('2d'), mx = Math.max(...h) || 1;
-    x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acc') || '#f08a24';
+    x.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acc') || '#f97316';
     for (let i = 0; i < 256; i++) { const v = (h[i] / mx) * 108; x.fillRect(i * 2, 110 - v, 2, v); }
   }
   function openUrl(u) { if (D) D.openUrl(u); else if (A && A.openUrl) A.openUrl(u); else window.open(u, '_blank', 'noopener'); }
@@ -1780,8 +1780,8 @@
     if (!persp) return;
     const P = persp.map((p) => [v.x + p.x * v.s, v.y + p.y * v.s]);
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.rect(v.x, v.y, v.w, v.h); ctx.moveTo(P[0][0], P[0][1]); for (let i = 3; i >= 0; i--) ctx.lineTo(P[i][0], P[i][1]); ctx.closePath(); ctx.fill('evenodd');
-    ctx.strokeStyle = '#f08a24'; ctx.lineWidth = 2; ctx.beginPath(); P.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke();
-    for (const p of P) { ctx.beginPath(); ctx.arc(p[0], p[1], 9, 0, Math.PI * 2); ctx.fillStyle = '#f08a24'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
+    ctx.strokeStyle = '#f97316'; ctx.lineWidth = 2; ctx.beginPath(); P.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke();
+    for (const p of P) { ctx.beginPath(); ctx.arc(p[0], p[1], 9, 0, Math.PI * 2); ctx.fillStyle = '#f97316'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
   }
   function perspHit(px, py) { if (!persp) return -1; const v = viewRect(); for (let i = 0; i < 4; i++) if (Math.hypot(v.x + persp[i].x * v.s - px, v.y + persp[i].y * v.s - py) < 22) return i; return -1; }
 
@@ -2002,7 +2002,7 @@
     const orig = clean || hist[0] || work, sx = v.x + v.w * cmpX;
     ctx.save(); ctx.beginPath(); ctx.rect(v.x, v.y, sx - v.x, v.h); ctx.clip(); ctx.drawImage(orig, v.x, v.y, v.w, v.h); ctx.restore();
     ctx.fillStyle = '#fff'; ctx.fillRect(sx - 1, v.y, 2, v.h);
-    ctx.beginPath(); ctx.arc(sx, v.y + v.h / 2, 14, 0, Math.PI * 2); ctx.fillStyle = '#f08a24'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx, v.y + v.h / 2, 14, 0, Math.PI * 2); ctx.fillStyle = '#f97316'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = '600 12px system-ui'; ctx.textBaseline = 'top';
     const lb = (t, x, al) => { ctx.textAlign = al; ctx.fillStyle = 'rgba(0,0,0,.55)'; const w = ctx.measureText(t).width + 12; ctx.fillRect(al === 'left' ? x : x - w, v.y + 8, w, 20); ctx.fillStyle = '#fff'; ctx.fillText(t, al === 'left' ? x + 6 : x - 6, v.y + 12); };
     lb(T('Przed'), v.x + 8, 'left'); lb(T('Po'), v.x + v.w - 8, 'right'); ctx.textAlign = 'left';
