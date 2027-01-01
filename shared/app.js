@@ -229,7 +229,7 @@
     return c;
   }
   async function decodeTiff(bytes) {
-    await loadScript('lib/pako_inflate.min.js').catch(() => {});
+    await loadScript('lib/paker-inflate.js').then(() => { window.pako = { inflate: window.PakerInflate }; }).catch(() => {}); // pod tą nazwą szuka go UTIF.js
     await loadScript('lib/UTIF.js');
     const U = window.UTIF, buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     const ifds = U.decode(buf);
@@ -1625,8 +1625,8 @@
     $('#gok').onclick = async () => {
       const mx = +$('#gs').value, delay = +$('#gd').value, loop = $('#gl').checked;
       const bar = progress(b); $('#gok').disabled = true;
-      await loadScript('lib/gifenc.js'); const G = window.gifenc;
-      let W = 0, H = 0; const enc = G.GIFEncoder();
+      await loadScript('lib/paker-gif.js');
+      let W = 0, H = 0; const enc = window.PakerGif.nowy({ powtarzaj: loop });
       for (let i = 0; i < files.length; i++) {
         bar(i / files.length, files[i].name);
         try {
@@ -1635,13 +1635,12 @@
           const f = blank(W, H), x = f.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
           const s = Math.min(W / c.width, H / c.height), dw = c.width * s, dh = c.height * s; x.imageSmoothingQuality = 'high';
           x.drawImage(c.width > dw * 2 ? resample(c, Math.round(dw), Math.round(dh)) : c, (W - dw) / 2, (H - dh) / 2, dw, dh);
-          const d = x.getImageData(0, 0, W, H).data, pal = G.quantize(d, 256), ix = G.applyPalette(d, pal);
-          enc.writeFrame(ix, W, H, { palette: pal, delay, repeat: loop ? 0 : -1 });
+          enc.klatka(x.getImageData(0, 0, W, H).data, W, H, delay);
         } catch (e) { /* pomiń */ }
         await nextFrame();
       }
-      enc.finish(); bar(1, ''); closeDialog();
-      await writeOut(T('Animacja') + '.gif', 'gif', enc.bytes(), false);
+      const gif = enc.koniec(); bar(1, ''); closeDialog();
+      await writeOut(T('Animacja') + '.gif', 'gif', gif, false);
     };
   }
   async function gifFrames() {
