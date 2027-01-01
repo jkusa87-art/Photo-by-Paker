@@ -3014,27 +3014,27 @@
   async function mapDlg() {
     const base = allList || list;
     const b = openDialog(T('Mapa zdjęć'), `<div id="pmap"></div><p class="hint" id="mph">${esc(T('Szukam lokalizacji w zdjęciach…'))}</p><p class="hint small">${esc(T('Mapa: © autorzy OpenStreetMap. Podkład mapy pobierany jest z internetu; zdjęcia nie są nigdzie wysyłane.'))}</p>`, 'wide map');
-    let closed = false; dlgClose = () => { closed = true; };
+    let closed = false, m = null; dlgClose = () => { closed = true; if (m) m.usun(); };
     try {
-      await loadScript('lib/leaflet/leaflet.js');
-      if (!document.getElementById('leafcss')) { const l = document.createElement('link'); l.id = 'leafcss'; l.rel = 'stylesheet'; l.href = 'lib/leaflet/leaflet.css'; document.head.appendChild(l); }
+      await loadScript('lib/paker-mapa.js');
+      if (!document.getElementById('mapacss')) await new Promise((res, rej) => { const l = document.createElement('link'); l.id = 'mapacss'; l.rel = 'stylesheet'; l.href = 'lib/paker-mapa.css'; l.onload = res; l.onerror = () => { l.remove(); rej(new Error('css')); }; document.head.appendChild(l); });
     } catch (e) { $('#mph').textContent = T('Nie udało się uruchomić tej funkcji na tym urządzeniu.'); return; }
-    const L = window.L, m = L.map('pmap', { zoomControl: true, attributionControl: true }).setView([52, 19], 4); m.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m);
+    if (closed) return;
+    m = window.PakerMapa($('#pmap'), { srodek: [52, 19], przybl: 4, min: 0, max: 19, napisy: [T('Powiększ'), T('Pomniejsz')] });
+    m.podklad([{ adres: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', podpis: '© OpenStreetMap', odnosnik: 'https://www.openstreetmap.org/copyright' }]);
     const bounds = []; let n = 0;
     for (let i = 0; i < base.length && !closed; i++) {
       const it = base[i], g = await gpsOf(it); if (!g) continue; n++;
-      let src = ''; try { const im = thumbCanvas(await canvasOf(it), 96); src = im.toDataURL('image/jpeg', 0.7); } catch (e) { /* brak */ }
-      const icon = L.divIcon({ className: 'pmk', html: src ? `<img src="${src}" alt="">` : '', iconSize: [44, 44], iconAnchor: [22, 22] });
-      L.marker(g, { icon, title: it.name }).addTo(m).on('click', () => { closeDialog(); if (allList && !list.includes(it)) applyList(allList, null); const k = list.indexOf(it); if (k >= 0) show(k); });
+      let im = null; try { const c = thumbCanvas(await canvasOf(it), 96); im = new Image(); im.alt = ''; im.src = c.toDataURL('image/jpeg', 0.7); } catch (e) { /* brak */ }
+      if (closed) return;
+      m.obrazek(g, im, 44, it.name, () => { closeDialog(); if (allList && !list.includes(it)) applyList(allList, null); const k = list.indexOf(it); if (k >= 0) show(k); }).classList.add('pmk');
       bounds.push(g); $('#mph').textContent = T('Zdjęcia z lokalizacją: {n} z {m}', { n: num(n), m: num(i + 1) });
-      if (bounds.length === 1) m.setView(g, 12); else if (n % 10 === 0) m.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+      if (bounds.length === 1) m.ustaw(g, 12); else if (n % 10 === 0) m.dopasuj(bounds, 30, 15);
       if (i % 20 === 0) await nextFrame();
     }
     if (closed) return;
     $('#mph').textContent = n ? T('Zdjęcia z lokalizacją: {n} z {m}', { n: num(n), m: num(base.length) }) : T('Żadne zdjęcie nie ma zapisanej lokalizacji GPS.');
-    if (bounds.length > 1) m.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
-    setTimeout(() => m.invalidateSize(), 50);
+    if (bounds.length > 1) m.dopasuj(bounds, 30, 15);
   }
 
   /* ---------- osoby na zdjęciach ---------- */
