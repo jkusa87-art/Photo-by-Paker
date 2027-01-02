@@ -823,6 +823,7 @@
   }
 
   /* ====================== instrukcja „Jak to działa” (wspólna: pakersoft.com/pomoc) ====================== */
+  window.PakerGuide = () => guide(); // pozycja w menu ustawień
   function guide() {
     const title = T('Jak to działa');
     if (!navigator.onLine) { toast(T('Do obejrzenia instrukcji potrzebny jest internet.')); return; }
