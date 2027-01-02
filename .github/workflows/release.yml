@@ -222,9 +222,9 @@ jobs:
           draft: true
           files: out/*
           body: |
-            Mapa zdjęć działa teraz na własnym kodzie i zajmuje dużo mniej miejsca. Zdjęcia na mapie, przeciąganie, szczypanie dwoma palcami i kółko myszy działają jak dotąd. Dwa szybkie kliknięcia w „+” przybliżają dwa razy, a lekkie rozsunięcie palców zawsze przybliża.
+            Dymek z nazwą miejsca przy brzegu mapy zdjęć nie jest już ucięty, przesuwa się do środka.
 
-            The photo map now runs on our own code and takes up much less space. Photos on the map, dragging, pinching and the mouse wheel work as before. Two quick clicks on “+” zoom in twice, and a small pinch always zooms in.
+            The place name bubble near the edge of the photo map is no longer cut off; it moves inwards.
       - name: Publikacja kompletnego wydania
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest
