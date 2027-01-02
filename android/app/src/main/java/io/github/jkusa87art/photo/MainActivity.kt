@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private var incoming = JSONArray()
 
     private companion object {
+        private var goneAt = -60_000L
         const val HOST = "appassets.androidplatform.net"
         const val REQ_PICK = 11
         const val REQ_TREE = 12
@@ -77,6 +78,13 @@ class MainActivity : Activity() {
         s.userAgentString = s.userAgentString + " PhotoByPaker"
 
         web.webViewClient = object : WebViewClient() {
+            /* Gdy systemowi zabraknie pamięci, zamyka proces strony. Bez tej obsługi Android zamykał wtedy cały program. */
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                android.util.Log.w("PakerPhoto", "WebView renderer gone, crash=" + detail.didCrash())
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                gone = true; if (shown) window.decorView.post { revive() }
+                return true
+            }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val u = request.url
                 if (u.host == HOST && u.path == "/uri") return serveUri(u.getQueryParameter("u"))
@@ -113,6 +121,17 @@ class MainActivity : Activity() {
         readIntent(intent)
         web.loadUrl("https://$HOST/assets/index.html")
     }
+
+    private var gone = false
+    /** Okno od nowa: od razu, gdy je widać, a w tle dopiero po powrocie. */
+    private fun revive() {
+        if (!gone || isFinishing || isDestroyed) return
+        gone = false; val now = android.os.SystemClock.elapsedRealtime(); val again = now - goneAt < 10_000; goneAt = now
+        if (again) finish() else recreate() // pada raz za razem: nie kręcimy się w kółko
+    }
+    private var shown = false
+    override fun onStart() { super.onStart(); shown = true; if (gone) window.decorView.post { revive() } }
+    override fun onStop() { shown = false; super.onStop() }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

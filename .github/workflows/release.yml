@@ -76,6 +76,11 @@ jobs:
           new_code=$(printf '%s\n' "$badging" | sed -n "s/^package:.*versionCode='\\([0-9]*\\)'.*/\\1/p")
           [[ "$old_code" =~ ^[0-9]+$ && "$new_code" =~ ^[0-9]+$ && "$new_code" -gt "$old_code" ]]
           echo 'Android signing certificate and increasing versionCode match.'
+      - name: Brak pamięci w telefonie (emulator)
+        timeout-minutes: 20
+        run: |
+          rm -f "$RUNNER_TEMP/paker.keystore"
+          bash tests/silnik-emulator.sh Photo-Android.apk io.github.jkusa87art.photo io.github.jkusa87art.photo.MainActivity
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: Photo-Android.apk }
   desktop-linux:
